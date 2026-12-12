@@ -275,19 +275,20 @@ body {
   padding-top: 4px;
 }
 
-/* Particle Stage */
-.particle-stage {
+/* 2D Character Box & Scroll Jump-Out Companion */
+.character-box {
   position: relative;
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
-  padding: 14px 16px;
+  padding: 16px 20px 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  overflow: visible;
 }
 
-.particle-stage::before,
-.particle-stage::after {
+.character-box::before,
+.character-box::after {
   content: '';
   position: absolute;
   width: 12px;
@@ -295,56 +296,180 @@ body {
   pointer-events: none;
 }
 
-.particle-stage::before {
+.character-box::before {
   top: -1px;
   left: -1px;
   border-top: 2px solid var(--ink);
   border-left: 2px solid var(--ink);
 }
 
-.particle-stage::after {
+.character-box::after {
   bottom: -1px;
   right: -1px;
   border-bottom: 2px solid var(--ink);
   border-right: 2px solid var(--ink);
 }
 
-.particle-stage__hud {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.particle-canvas {
-  width: 100%;
-  height: 290px;
-  display: block;
-  color: var(--ink);
-  cursor: crosshair;
-}
-
-@media (max-width: 640px) {
-  .particle-canvas {
-    height: 230px;
-  }
-}
-
-.particle-controls {
+.character-box__hud {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
+  gap: 8px;
 }
 
-.mode-group,
-.stage-actions {
+.character-box__stage {
+  display: grid;
+  grid-template-columns: 1fr 220px;
+  align-items: end;
+  gap: 20px;
+  min-height: 252px;
+}
+
+@media (max-width: 680px) {
+  .character-box__stage {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+    gap: 12px;
+  }
+}
+
+.character-box__copy {
+  align-self: center;
+  padding-bottom: 20px;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.character-box__headline {
+  margin: 0;
+  font-size: clamp(1.1rem, 2.2vw, 1.4rem);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.character-box__sub {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+  max-width: 44ch;
+}
+
+.character-slot {
+  position: relative;
+  width: 210px;
+  height: 248px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 680px) {
+  .character-slot {
+    width: 184px;
+    height: 218px;
+  }
+}
+
+.character-slot__ghost {
+  position: absolute;
+  inset: 14px 12px 0;
+  border: 1px dashed var(--border-strong);
+  border-bottom: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg) 45%, transparent);
+}
+
+.character-jumper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .character-jumper--floating .character-sprite {
+    animation: ghibli-float 3.2s ease-in-out infinite;
+  }
+}
+
+@keyframes ghibli-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -6px;
+  }
+}
+
+.character-bubble {
+  position: absolute;
+  top: -12px;
+  right: calc(100% - 28px);
+  width: max-content;
+  max-width: 210px;
+  padding: 7px 11px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.35;
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
+  box-shadow: 3px 3px 0 var(--border);
+  pointer-events: auto;
+}
+
+.character-jumper--floating .character-bubble {
+  top: auto;
+  bottom: calc(100% + 8px);
+  right: 0;
+  max-width: 195px;
+}
+
+@media (max-width: 680px) {
+  .character-jumper:not(.character-jumper--floating) .character-bubble {
+    top: -18px;
+    right: 50%;
+    translate: 50% 0;
+  }
+}
+
+.bubble-up {
+  flex-shrink: 0;
+}
+
+.character-sprite-btn {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.character-sprite {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom center;
+  display: block;
+  user-select: none;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.25));
 }
 
 /* Buttons */

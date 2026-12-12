@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowUpRight, FileDown, Github, Mail } from 'lucide-react'
-import { ParticleStage } from './components/ParticleStage'
+import { CharacterStage } from './components/CharacterStage'
 import { ProjectDialog } from './components/ProjectDialog'
 import { ThemeToggle } from './components/ThemeToggle'
 import { TopoBackground } from './components/TopoBackground'
@@ -17,6 +17,30 @@ import {
 
 export default function App() {
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null)
+  const [activeSection, setActiveSection] = useState<string>('hero')
+
+  useEffect(() => {
+    const ids = ['hero', 'projects', 'experience', 'skills', 'achievements', 'footer']
+    const elements = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null)
+
+    if (elements.length === 0) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setActiveSection(entry.target.id)
+          }
+        }
+      },
+      { rootMargin: '-35% 0px -45% 0px', threshold: 0.05 },
+    )
+
+    for (const el of elements) observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   return (
     <>
@@ -51,7 +75,7 @@ export default function App() {
       </header>
 
       <main className="page-main">
-        <section className="hero" aria-labelledby="content">
+        <section id="hero" className="hero" aria-labelledby="content">
           <div className="hero__intro">
             <div className="hero__meta-row">
               <span className="mono-tag">
@@ -76,10 +100,7 @@ export default function App() {
                 <FileDown size={16} aria-hidden="true" />
                 <span>RESUME.PDF</span>
               </a>
-              <a
-                className="btn btn--ghost"
-                href={`mailto:${PROFILE.email}`}
-              >
+              <a className="btn btn--ghost" href={`mailto:${PROFILE.email}`}>
                 <Mail size={16} aria-hidden="true" />
                 <span>CONTACT</span>
               </a>
@@ -98,7 +119,7 @@ export default function App() {
             </div>
           </div>
 
-          <ParticleStage />
+          <CharacterStage activeSection={activeSection} />
         </section>
 
         <section id="projects" className="section" aria-labelledby="projects-heading">
@@ -277,7 +298,7 @@ export default function App() {
         </section>
       </main>
 
-      <footer className="site-footer">
+      <footer id="footer" className="site-footer">
         <span className="mono-tag">
           {PROFILE.name} · {PROFILE.email}
         </span>
