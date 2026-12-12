@@ -1,41 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronUp, Eye, EyeOff } from 'lucide-react'
+import { CharacterCanvas } from './CharacterCanvas'
+import { clamp, easeOutCubic, lerp, type PoseState } from '../rig/kinematics'
 
 interface CharacterStageProps {
   activeSection: string
-}
-
-type CharacterPose = 'wave' | 'stand' | 'climb' | 'crouch' | 'jump'
-
-const POSE_ASSETS: Record<
-  CharacterPose,
-  { src: string; scale: number; alt: string }
-> = {
-  wave: {
-    src: '/poses/pose-wave.webp',
-    scale: 1,
-    alt: '2D Studio Ghibli illustration of Soham waving hello',
-  },
-  stand: {
-    src: '/poses/pose-stand.webp',
-    scale: 1,
-    alt: '2D Studio Ghibli illustration of Soham standing with hands in hoodie pocket',
-  },
-  climb: {
-    src: '/poses/pose-climb.webp',
-    scale: 0.9,
-    alt: '2D Studio Ghibli illustration of Soham climbing out of his frame',
-  },
-  crouch: {
-    src: '/poses/pose-crouch.webp',
-    scale: 0.85,
-    alt: '2D Studio Ghibli illustration of Soham crouching before or after a jump',
-  },
-  jump: {
-    src: '/poses/pose-jump.webp',
-    scale: 0.95,
-    alt: '2D Studio Ghibli illustration of Soham leaping mid-air',
-  },
 }
 
 const SECTION_LINES: Record<string, string> = {
@@ -47,18 +16,6 @@ const SECTION_LINES: Record<string, string> = {
   footer: 'Want to collaborate? Reach out!',
 }
 
-function clamp(v: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, v))
-}
-
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t
-}
-
-function easeOutCubic(t: number): number {
-  return 1 - Math.pow(1 - t, 3)
-}
-
 type LocState = 'inside' | 'climbing-out' | 'climbing-in' | 'outside'
 type MotionPhase = 'still' | 'crouch' | 'airborne' | 'land'
 
@@ -67,17 +24,27 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
   const jumperRef = useRef<HTMLDivElement | null>(null)
   const ledgeRef = useRef<HTMLDivElement | null>(null)
 
+  const poseRef = useRef<PoseState>('wave')
+  const phaseProgressRef = useRef<number>(0)
+  const dustBurstRef = useRef<number>(0)
+  const airborneRef = useRef<boolean>(false)
+
   const [departed, setDeparted] = useState(false)
   const [lockedInBox, setLockedInBox] = useState(false)
   const [customGreet, setCustomGreet] = useState<string | null>(null)
-  const [pose, setPose] = useState<CharacterPose>('wave')
-  const [showDust, setShowDust] = useState(false)
+  const [reducedMotion, setReducedMotion] = useState(() => {
+    if (typeof window === 'undefined') return false
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  })
 
   useEffect(() => {
-    const reducedMotion = window.matchMedia(
-      '(prefers-reduced-motion: reduce)',
-    ).matches
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onChange = () => setReducedMotion(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
 
+  useEffect(() => {
     let locState: LocState = 'inside'
     let phase: MotionPhase = 'still'
     let phaseStart = performance.now()
@@ -87,30 +54,13 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
     let fromY = 0
     let toX = 0
     let toY = 0
-    let lastPoseSent: CharacterPose = 'wave'
-    let lastDustSent = false
     let rafId = 0
-
-    const setPoseSafe = (next: CharacterPose) => {
-      if (next !== lastPoseSent) {
-        lastPoseSent = next
-        setPose(next)
-      }
-    }
-
-    const setDustSafe = (next: boolean) => {
-      if (next !== lastDustSent) {
-        lastDustSent = next
-        setShowDust(next)
-      }
-    }
 
     const getDims = () => {
       const vw = window.innerWidth
       const vh = window.innerHeight
-      // Keep generous width so wide action poses (climb/jump) stay unclipped
-      const charW = vw < 680 ? 156 : 196
-      const charH = vw < 680 ? 200 : 252
+      const charW = vw < 680 ? 148 : 186
+      const charH = Math.round(charW * (272 / 196))
       const sideX = Math.max(8, vw - charW - (vw < 680 ? 6 : 16))
       return { vw, vh, charW, charH, sideX }
     }
@@ -146,28 +96,31 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
       if (reducedMotion || lockedInBox) {
         locState = 'inside'
         phase = 'still'
+        poseRef.current = 'wave'
+        phaseProgressRef.current = 0
+        airborneRef.current = false
         jumper.style.position = 'relative'
         jumper.style.left = ''
         jumper.style.top = ''
         jumper.style.width = '100%'
         jumper.style.height = '100%'
-        jumper.style.transform = ''
         jumper.style.zIndex = ''
         if (ledge) ledge.style.opacity = '0'
         setDeparted(false)
-        setDustSafe(false)
-        setPoseSafe('wave')
+        if (!reducedMotion) {
+          rafId = requestAnimationFrame(tick)
+        }
         return
       }
 
       const sy = window.scrollY
 
-      // 1. Inside hero box -> detect scroll down to climb out
       if (locState === 'inside') {
         worldX = homeX
         worldY = homeY
-        setPoseSafe('wave')
-        setDustSafe(false)
+        poseRef.current = 'wave'
+        phaseProgressRef.current = 0
+        airborneRef.current = false
         setDeparted(false)
 
         if (sy > 55) {
@@ -175,11 +128,8 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
           startTransition('climbing-out', 'airborne', sideX, targetY, now)
           setDeparted(true)
         }
-      }
-
-      // 2. Climbing out of hero box -> vault -> jump -> crouch land -> stand
-      else if (locState === 'climbing-out') {
-        const dur = 620
+      } else if (locState === 'climbing-out') {
+        const dur = 680
         const p = clamp((now - phaseStart) / dur, 0, 1)
         const e = easeOutCubic(p)
         const arc = -Math.sin(p * Math.PI) * 96
@@ -187,7 +137,15 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
         worldX = lerp(fromX, toX, e)
         worldY = lerp(fromY, toY, e) + arc
 
-        setPoseSafe(p < 0.46 ? 'climb' : 'jump')
+        if (p < 0.45) {
+          poseRef.current = 'climb'
+          phaseProgressRef.current = p / 0.45
+          airborneRef.current = false
+        } else {
+          poseRef.current = 'jump'
+          phaseProgressRef.current = (p - 0.45) / 0.55
+          airborneRef.current = true
+        }
 
         if (p >= 1) {
           worldX = toX
@@ -195,71 +153,83 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
           locState = 'outside'
           phase = 'land'
           phaseStart = now
-          setPoseSafe('crouch')
-          setDustSafe(true)
+          poseRef.current = 'land'
+          airborneRef.current = false
+          dustBurstRef.current = 1
         }
-      }
-
-      // 3. Returning back into hero box when scrolled back to top
-      else if (locState === 'climbing-in') {
-        const dur = 540
+      } else if (locState === 'climbing-in') {
+        const dur = 580
         const p = clamp((now - phaseStart) / dur, 0, 1)
         const e = easeOutCubic(p)
         const arc = -Math.sin(p * Math.PI) * 90
 
         worldX = lerp(fromX, homeX, e)
         worldY = lerp(fromY, homeY, e) + arc
-        setPoseSafe(p > 0.62 ? 'climb' : 'jump')
+
+        if (p > 0.62) {
+          poseRef.current = 'climb'
+          phaseProgressRef.current = (p - 0.62) / 0.38
+          airborneRef.current = false
+        } else {
+          poseRef.current = 'jump'
+          phaseProgressRef.current = p / 0.62
+          airborneRef.current = true
+        }
 
         if (p >= 1) {
           locState = 'inside'
           phase = 'still'
           worldX = homeX
           worldY = homeY
+          airborneRef.current = false
+          poseRef.current = 'wave'
           setDeparted(false)
-          setPoseSafe('wave')
         }
-      }
-
-      // 4. Outside on checkpoint ledges — jump down right before going off-screen
-      else if (locState === 'outside') {
+      } else if (locState === 'outside') {
         setDeparted(true)
         const screenY = worldY - sy
 
         if (phase === 'land') {
-          setPoseSafe('crouch')
-          if (now - phaseStart > 180) {
+          poseRef.current = 'land'
+          airborneRef.current = false
+          if (now - phaseStart > 210) {
             phase = 'still'
-            setDustSafe(false)
-            setPoseSafe('stand')
+            poseRef.current = 'stand'
           }
         } else if (phase === 'crouch') {
-          setPoseSafe('crouch')
-          if (now - phaseStart > 115) {
+          poseRef.current = 'crouch'
+          airborneRef.current = false
+          if (now - phaseStart > 140) {
             phase = 'airborne'
             phaseStart = now
-            setPoseSafe('jump')
+            poseRef.current = 'jump'
+            airborneRef.current = true
           }
         } else if (phase === 'airborne') {
-          const dur = 460
+          const dur = 480
           const p = clamp((now - phaseStart) / dur, 0, 1)
           const e = easeOutCubic(p)
-          const arc = -Math.sin(p * Math.PI) * 92
+          const arc = -Math.sin(p * Math.PI) * 95
 
           worldX = lerp(fromX, toX, e)
           worldY = lerp(fromY, toY, e) + arc
-          setPoseSafe('jump')
+          poseRef.current = 'jump'
+          phaseProgressRef.current = p
+          airborneRef.current = true
 
           if (p >= 1) {
             worldX = toX
             worldY = toY
             phase = 'land'
             phaseStart = now
-            setPoseSafe('crouch')
-            setDustSafe(true)
+            poseRef.current = 'land'
+            airborneRef.current = false
+            dustBurstRef.current = 1
           }
         } else {
-          setPoseSafe('stand')
+          poseRef.current = 'stand'
+          phaseProgressRef.current = 0
+          airborneRef.current = false
           worldX = sideX
 
           if (sy <= 55) {
@@ -272,7 +242,7 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
             )
             if (nextY > worldY + 24) {
               startTransition('outside', 'crouch', sideX, nextY, now)
-              setPoseSafe('crouch')
+              poseRef.current = 'crouch'
             }
           } else if (screenY > vh - charH - 22) {
             const nextY = clamp(
@@ -282,7 +252,7 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
             )
             if (nextY < worldY - 24) {
               startTransition('outside', 'crouch', sideX, nextY, now)
-              setPoseSafe('crouch')
+              poseRef.current = 'crouch'
             }
           }
         }
@@ -302,10 +272,10 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
             ? lerp(
                 locState === 'climbing-out' ? slotRect.width : charW,
                 locState === 'climbing-out' ? charW : slotRect.width,
-                easeOutCubic(clamp((now - phaseStart) / 560, 0, 1)),
+                easeOutCubic(clamp((now - phaseStart) / 600, 0, 1)),
               )
             : charW
-        const renderH = Math.round(renderW * (252 / 196))
+        const renderH = Math.round(renderW * (272 / 196))
         const renderTop = worldY - sy
 
         jumper.style.position = 'fixed'
@@ -317,11 +287,11 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
 
         if (ledge) {
           const showLedge =
-            locState === 'outside' && (phase === 'still' || phase === 'land')
+            locState === 'outside' && (phase === 'still' || phase === 'land' || phase === 'crouch')
           ledge.style.opacity = showLedge ? '1' : '0'
-          ledge.style.left = `${(worldX + renderW * 0.2).toFixed(1)}px`
-          ledge.style.top = `${(renderTop + renderH - 2).toFixed(1)}px`
-          ledge.style.width = `${(renderW * 0.6).toFixed(1)}px`
+          ledge.style.left = `${(worldX + renderW * 0.22).toFixed(1)}px`
+          ledge.style.top = `${(renderTop + renderH - 8).toFixed(1)}px`
+          ledge.style.width = `${(renderW * 0.56).toFixed(1)}px`
         }
       }
 
@@ -330,7 +300,7 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
 
     rafId = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(rafId)
-  }, [lockedInBox])
+  }, [lockedInBox, reducedMotion])
 
   const bubbleText =
     customGreet ?? SECTION_LINES[activeSection] ?? SECTION_LINES.hero
@@ -354,7 +324,7 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
     <div className="character-box">
       <div className="character-box__hud">
         <span className="mono-tag">
-          {departed ? 'STATUS // CLIMBED OUT · JUMPING' : 'AVATAR // 2D GHIBLI'}
+          {departed ? 'STATUS // CLIMBED OUT · JUMPING' : 'AVATAR // 2D IK GHIBLI RIG'}
         </span>
         <button
           type="button"
@@ -385,8 +355,8 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
           </p>
           <p className="character-box__sub">
             {departed
-              ? 'Keep scrolling down: right before I go off-screen, I jump down to the next ledge.'
-              : '2D Ghibli animation poses · Tap character to say hi.'}
+              ? 'Keep scrolling down: right before I go off-screen, I crouch and leap to the next ledge.'
+              : '60fps 2-bone IK Ghibli animation · Moves with your cursor & scroll.'}
           </p>
         </div>
 
@@ -422,51 +392,13 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
                   : 'Wave hello to Soham avatar'
               }
             >
-              <div className="character-sprite-stack">
-                {(Object.keys(POSE_ASSETS) as CharacterPose[]).map((key) => {
-                  const asset = POSE_ASSETS[key]
-                  const active = pose === key
-                  return (
-                    <img
-                      key={key}
-                      src={asset.src}
-                      alt={active ? asset.alt : ''}
-                      aria-hidden={!active}
-                      className={
-                        active
-                          ? `character-pose-img character-pose-img--active character-pose-img--${key}`
-                          : 'character-pose-img'
-                      }
-                      style={{
-                        transform: `scale(${asset.scale})`,
-                      }}
-                    />
-                  )
-                })}
-
-                {showDust && (
-                  <svg
-                    viewBox="0 0 180 40"
-                    className="pose-dust"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M42 26 Q30 16 20 26 Q12 18 4 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M138 26 Q150 16 160 26 Q168 18 176 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                )}
-              </div>
+              <CharacterCanvas
+                poseRef={poseRef}
+                phaseProgressRef={phaseProgressRef}
+                dustBurstRef={dustBurstRef}
+                airborneRef={airborneRef}
+                reducedMotion={reducedMotion}
+              />
             </button>
           </div>
         </div>

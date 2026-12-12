@@ -459,58 +459,12 @@ body {
   pointer-events: auto;
 }
 
-.character-sprite-stack {
-  position: relative;
+.character-canvas {
   width: 100%;
   height: 100%;
-  overflow: visible;
-}
-
-.character-pose-img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: bottom center;
-  transform-origin: bottom center;
-  opacity: 0;
-  pointer-events: none;
-  user-select: none;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.25));
-}
-
-.character-pose-img--active {
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .character-pose-img--wave.character-pose-img--active,
-  .character-pose-img--stand.character-pose-img--active {
-    animation: ghibli-breathe 3.4s ease-in-out infinite;
-  }
-}
-
-@keyframes ghibli-breathe {
-  0%,
-  100% {
-    translate: 0 0;
-  }
-  50% {
-    translate: 0 -3px;
-  }
-}
-
-.pose-dust {
-  position: absolute;
-  left: 50%;
-  bottom: -6px;
-  transform: translateX(-50%);
-  width: 140px;
-  height: 32px;
+  display: block;
   color: var(--ink);
-  opacity: 0.72;
-  pointer-events: none;
+  user-select: none;
 }
 
 .character-ledge {
