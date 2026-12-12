@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/components/ArticulatedCharacter.tsx","./src/components/CharacterStage.tsx","./src/components/ProjectDialog.tsx","./src/components/ThemeToggle.tsx","./src/components/TopoBackground.tsx","./src/data/portfolio.ts"],"version":"5.9.3"}
+{"root":["./src/App.tsx","./src/main.tsx","./src/components/CharacterStage.tsx","./src/components/ProjectDialog.tsx","./src/components/ThemeToggle.tsx","./src/components/TopoBackground.tsx","./src/data/portfolio.ts"],"version":"5.9.3"}
