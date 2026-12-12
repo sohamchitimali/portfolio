@@ -31,7 +31,6 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
 
   const [departed, setDeparted] = useState(false)
   const [lockedInBox, setLockedInBox] = useState(false)
-  const [customGreet, setCustomGreet] = useState<string | null>(null)
   const [reducedMotion, setReducedMotion] = useState(() => {
     if (typeof window === 'undefined') return false
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -303,22 +302,14 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
     return () => cancelAnimationFrame(rafId)
   }, [lockedInBox, reducedMotion])
 
-  const bubbleText =
-    customGreet ?? SECTION_LINES[activeSection] ?? SECTION_LINES.hero
+  const bubbleText = SECTION_LINES[activeSection] ?? SECTION_LINES.hero
 
   const handleCharacterTap = () => {
     if (departed) {
       window.scrollTo({ top: 0, behavior: 'smooth' })
       return
     }
-    const greetings = [
-      'Hello! Welcome to my portfolio.',
-      'Scroll down — watch me climb out!',
-      'Black glasses & B&W topo hoodie.',
-    ]
-    const next =
-      greetings[(greetings.indexOf(customGreet ?? '') + 1) % greetings.length]
-    setCustomGreet(next)
+    document.getElementById('projects')?.scrollIntoView({ behavior: 'smooth' })
   }
 
   return (
@@ -361,12 +352,12 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
               : 'character-jumper'
           }
         >
-          <div className="character-bubble" aria-live="polite">
-            <span>{bubbleText}</span>
-            {departed && (
+          {departed && (
+            <div className="character-bubble" aria-live="polite">
+              <span>{bubbleText}</span>
               <ChevronUp size={13} aria-hidden="true" className="bubble-up" />
-            )}
-          </div>
+            </div>
+          )}
 
           <button
             type="button"
