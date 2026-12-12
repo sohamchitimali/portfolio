@@ -17,14 +17,15 @@ export interface CharacterCanvasProps {
 
 const PART_URLS = {
   torso: '/rig/torso.webp',
+  pelvis: '/rig/pelvis.webp',
   headSmile: '/rig/head-smile.webp',
   headHappy: '/rig/head-happy.webp',
+  waveUpperL: '/rig/wave-upper-l.webp',
+  waveForearmL: '/rig/wave-forearm-l.webp',
   armUpperL: '/rig/arm-upper-l.webp',
   armUpperR: '/rig/arm-upper-r.webp',
   armLowerL: '/rig/arm-lower-l.webp',
-  armSleeveL: '/rig/arm-sleeve-l.webp',
   armLowerR: '/rig/arm-lower-r.webp',
-  handWave: '/rig/hand-wave.webp',
   thighL: '/rig/thigh-l.webp',
   thighR: '/rig/thigh-r.webp',
   shinL: '/rig/shin-l.webp',
@@ -92,7 +93,6 @@ export function CharacterCanvas({
 
     const drawBlinkLids = (blinkAmount: number, happy: boolean) => {
       if (blinkAmount <= 0.05 || happy) return
-      // Exact eye positions in head-smile.webp local coordinates (centered around neck ax=110, ay=210)
       const eyeY = -98
       const leftEyeX = -32
       const rightEyeX = 32
@@ -106,7 +106,15 @@ export function CharacterCanvas({
 
       for (const ex of [leftEyeX, rightEyeX]) {
         ctx.beginPath()
-        ctx.ellipse(ex, eyeY - 12 + lidH * 0.5, 22, Math.max(2, lidH * 0.55), 0, 0, Math.PI * 2)
+        ctx.ellipse(
+          ex,
+          eyeY - 12 + lidH * 0.5,
+          22,
+          Math.max(2, lidH * 0.55),
+          0,
+          0,
+          Math.PI * 2,
+        )
         ctx.fill()
         if (blinkAmount > 0.65) {
           ctx.beginPath()
@@ -124,15 +132,20 @@ export function CharacterCanvas({
 
       const rect = canvas.getBoundingClientRect()
       const cssW = Math.max(120, Math.round(rect.width))
-      const cssH = Math.max(160, Math.round(rect.height))
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      const cssH = Math.max(180, Math.round(rect.height))
+      // Allow up to 4x DPR so browser zoom never blurs the canvas
+      const dpr = Math.min(window.devicePixelRatio || 1, 4)
 
-      if (canvas.width !== cssW * dpr || canvas.height !== cssH * dpr) {
-        canvas.width = cssW * dpr
-        canvas.height = cssH * dpr
+      const targetW = Math.round(cssW * dpr)
+      const targetH = Math.round(cssH * dpr)
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW
+        canvas.height = targetH
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.imageSmoothingEnabled = true
+      ctx.imageSmoothingQuality = 'high'
       ctx.clearRect(0, 0, cssW, cssH)
 
       if (loadedCount < totalParts) {
@@ -149,12 +162,11 @@ export function CharacterCanvas({
       )
 
       const springSpeed =
-        activeState === 'jump' || activeState === 'climb' ? 18 : 13
+        activeState === 'jump' || activeState === 'climb' ? 20 : 14
       currentPose = reducedMotion
         ? target
         : dampRigPose(currentPose, target, dt, springSpeed)
 
-      // Blink scheduler
       let blinkAmount = 0
       if (!reducedMotion) {
         if (now > nextBlinkAt) {
@@ -168,26 +180,26 @@ export function CharacterCanvas({
         }
       }
 
-      // Fit 864x1152 rig cleanly inside canvas box (hip at ~56% height)
-      const rigScale = Math.min(cssW / 760, cssH / 1080)
+      // Generous headroom (~520px above hip, ~490px below hip) so raised hand never clips
+      const rigScale = Math.min(cssW / 760, cssH / 1060)
       const originX = cssW / 2
-      const originY = cssH * 0.56
+      const originY = cssH * 0.54
       const inkColor = getComputedStyle(canvas).color || '#f4f4f5'
 
       ctx.save()
       ctx.translate(originX, originY)
       ctx.scale(rigScale, rigScale)
 
-      // Ground shadow ellipse (shrinks cleanly when airborne)
+      // Ground shadow ellipse
       ctx.save()
       ctx.fillStyle = inkColor
-      ctx.globalAlpha = airborneRef.current ? 0.14 : 0.25
+      ctx.globalAlpha = airborneRef.current ? 0.13 : 0.24
       ctx.beginPath()
       ctx.ellipse(
         currentPose.hipX * 0.4,
         462,
-        airborneRef.current ? 105 : 165,
-        20,
+        airborneRef.current ? 105 : 162,
+        18,
         0,
         0,
         Math.PI * 2,
@@ -195,11 +207,11 @@ export function CharacterCanvas({
       ctx.fill()
       ctx.restore()
 
-      // 2D Manga wind streaks when jumping
+      // 2D Manga wind streaks while airborne
       if (airborneRef.current && !reducedMotion) {
         ctx.save()
         ctx.strokeStyle = inkColor
-        ctx.globalAlpha = 0.28
+        ctx.globalAlpha = 0.26
         ctx.lineWidth = 4
         ctx.lineCap = 'round'
         for (const [sx, sy, len] of [
@@ -235,12 +247,24 @@ export function CharacterCanvas({
         dustBurstRef.current = Math.max(0, dustBurstRef.current - dt * 3.4)
       }
 
-      // Apply root hip transform + volume-preserving squash & stretch
+      // Root hip transform + squash & stretch
       ctx.translate(currentPose.hipX, currentPose.hipY)
       ctx.scale(currentPose.scaleX, currentPose.scaleY)
       ctx.rotate(currentPose.torsoRot)
 
-      // 1. LEFT LEG (viewer-left)
+      // 1. PELVIS / HIP BRIDGE (seals hips seamlessly behind thighs)
+      const pelvisImg = images.get('pelvis')
+      if (pelvisImg && pelvisImg.complete) {
+        ctx.drawImage(
+          pelvisImg,
+          RIG_ORIGINS.pelvis.x,
+          RIG_ORIGINS.pelvis.y,
+          RIG_ORIGINS.pelvis.w,
+          RIG_ORIGINS.pelvis.h,
+        )
+      }
+
+      // 2. LEFT LEG
       ctx.save()
       ctx.translate(RIG_ORIGINS.lHip.x, RIG_ORIGINS.lHip.y)
       ctx.rotate(currentPose.lHip)
@@ -253,7 +277,6 @@ export function CharacterCanvas({
       )
       ctx.translate(0, RIG_ORIGINS.thighL.len)
       ctx.rotate(currentPose.lKnee)
-      // Shoe behind jogger cuff
       ctx.save()
       ctx.translate(0, RIG_ORIGINS.shinL.len)
       ctx.rotate(currentPose.lAnkle)
@@ -274,7 +297,7 @@ export function CharacterCanvas({
       )
       ctx.restore()
 
-      // 2. RIGHT LEG (viewer-right)
+      // 3. RIGHT LEG
       ctx.save()
       ctx.translate(RIG_ORIGINS.rHip.x, RIG_ORIGINS.rHip.y)
       ctx.rotate(currentPose.rHip)
@@ -307,7 +330,7 @@ export function CharacterCanvas({
       )
       ctx.restore()
 
-      // 3. BACK/VIEWER-RIGHT ARM (behind or tucked beside torso)
+      // 4. VIEWER-RIGHT HANGING ARM
       ctx.save()
       ctx.translate(RIG_ORIGINS.rShoulder.x, RIG_ORIGINS.rShoulder.y)
       ctx.rotate(currentPose.rShoulder)
@@ -329,16 +352,19 @@ export function CharacterCanvas({
       )
       ctx.restore()
 
-      // 4. TORSO (exact high-res Ghibli topographic hoodie)
-      ctx.drawImage(
-        images.get('torso')!,
-        RIG_ORIGINS.torso.x,
-        RIG_ORIGINS.torso.y,
-        RIG_ORIGINS.torso.w,
-        RIG_ORIGINS.torso.h,
-      )
+      // 5. TORSO
+      const torsoImg = images.get('torso')
+      if (torsoImg && torsoImg.complete) {
+        ctx.drawImage(
+          torsoImg,
+          RIG_ORIGINS.torso.x,
+          RIG_ORIGINS.torso.y,
+          RIG_ORIGINS.torso.w,
+          RIG_ORIGINS.torso.h,
+        )
+      }
 
-      // 5. HEAD (smile vs joyful open-mouth jump face + eyelid blinks)
+      // 6. HEAD + BLINKING
       ctx.save()
       ctx.translate(RIG_ORIGINS.neck.x, RIG_ORIGINS.neck.y)
       ctx.rotate(currentPose.headRot)
@@ -362,37 +388,41 @@ export function CharacterCanvas({
       drawBlinkLids(blinkAmount, currentPose.happyFace)
       ctx.restore()
 
-      // 6. FRONT/VIEWER-LEFT ARM (waves hello or swings dynamically)
-      ctx.save()
-      ctx.translate(RIG_ORIGINS.lShoulder.x, RIG_ORIGINS.lShoulder.y)
-      ctx.rotate(currentPose.lShoulder)
-      drawPart(
-        'armUpperL',
-        RIG_ORIGINS.armUpperL.ax,
-        RIG_ORIGINS.armUpperL.ay,
-        RIG_ORIGINS.armUpperL.w,
-        RIG_ORIGINS.armUpperL.h,
-      )
-      ctx.translate(0, RIG_ORIGINS.armUpperL.len)
-      ctx.rotate(currentPose.lElbow)
-      if (currentPose.wavingHand) {
+      // 7. VIEWER-LEFT ARM (authentic Ghibli bent waving arm when inside box, matched arm when jumping)
+      if (currentPose.useWaveArm) {
+        ctx.save()
+        ctx.translate(RIG_ORIGINS.waveShoulder.x, RIG_ORIGINS.waveShoulder.y)
+        ctx.rotate(currentPose.lShoulder)
         drawPart(
-          'armSleeveL',
-          RIG_ORIGINS.armSleeveL.ax,
-          RIG_ORIGINS.armSleeveL.ay,
-          RIG_ORIGINS.armSleeveL.w,
-          RIG_ORIGINS.armSleeveL.h,
+          'waveUpperL',
+          RIG_ORIGINS.waveUpperL.ax,
+          RIG_ORIGINS.waveUpperL.ay,
+          RIG_ORIGINS.waveUpperL.w,
+          RIG_ORIGINS.waveUpperL.h,
         )
-        ctx.translate(0, RIG_ORIGINS.armSleeveL.len)
-        ctx.rotate(Math.PI + currentPose.lWrist)
+        ctx.translate(RIG_ORIGINS.waveUpperL.dx, RIG_ORIGINS.waveUpperL.dy)
+        ctx.rotate(currentPose.lElbow)
         drawPart(
-          'handWave',
-          RIG_ORIGINS.handWave.ax,
-          RIG_ORIGINS.handWave.ay,
-          RIG_ORIGINS.handWave.w,
-          RIG_ORIGINS.handWave.h,
+          'waveForearmL',
+          RIG_ORIGINS.waveForearmL.ax,
+          RIG_ORIGINS.waveForearmL.ay,
+          RIG_ORIGINS.waveForearmL.w,
+          RIG_ORIGINS.waveForearmL.h,
         )
+        ctx.restore()
       } else {
+        ctx.save()
+        ctx.translate(RIG_ORIGINS.lShoulder.x, RIG_ORIGINS.lShoulder.y)
+        ctx.rotate(currentPose.lShoulder)
+        drawPart(
+          'armUpperL',
+          RIG_ORIGINS.armUpperL.ax,
+          RIG_ORIGINS.armUpperL.ay,
+          RIG_ORIGINS.armUpperL.w,
+          RIG_ORIGINS.armUpperL.h,
+        )
+        ctx.translate(0, RIG_ORIGINS.armUpperL.len)
+        ctx.rotate(currentPose.lElbow)
         drawPart(
           'armLowerL',
           RIG_ORIGINS.armLowerL.ax,
@@ -400,8 +430,8 @@ export function CharacterCanvas({
           RIG_ORIGINS.armLowerL.w,
           RIG_ORIGINS.armLowerL.h,
         )
+        ctx.restore()
       }
-      ctx.restore()
 
       ctx.restore()
 

@@ -59,8 +59,8 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
     const getDims = () => {
       const vw = window.innerWidth
       const vh = window.innerHeight
-      const charW = vw < 680 ? 148 : 186
-      const charH = Math.round(charW * (272 / 196))
+      const charW = vw < 680 ? 156 : 194
+      const charH = Math.round(charW * (320 / 220))
       const sideX = Math.max(8, vw - charW - (vw < 680 ? 6 : 16))
       return { vw, vh, charW, charH, sideX }
     }
@@ -124,7 +124,7 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
         setDeparted(false)
 
         if (sy > 55) {
-          const targetY = clamp(sy + vh * 0.46, homeY + 110, docHeight - charH - 28)
+          const targetY = clamp(sy + vh * 0.44, homeY + 100, docHeight - charH - 28)
           startTransition('climbing-out', 'airborne', sideX, targetY, now)
           setDeparted(true)
         }
@@ -236,7 +236,7 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
             startTransition('climbing-in', 'airborne', homeX, homeY, now)
           } else if (screenY < 84) {
             const nextY = clamp(
-              sy + vh * 0.54,
+              sy + vh * 0.52,
               homeY + 120,
               docHeight - charH - 26,
             )
@@ -275,7 +275,7 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
                 easeOutCubic(clamp((now - phaseStart) / 600, 0, 1)),
               )
             : charW
-        const renderH = Math.round(renderW * (272 / 196))
+        const renderH = Math.round(renderW * (320 / 220))
         const renderTop = worldY - sy
 
         jumper.style.position = 'fixed'
@@ -287,7 +287,8 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
 
         if (ledge) {
           const showLedge =
-            locState === 'outside' && (phase === 'still' || phase === 'land' || phase === 'crouch')
+            locState === 'outside' &&
+            (phase === 'still' || phase === 'land' || phase === 'crouch')
           ledge.style.opacity = showLedge ? '1' : '0'
           ledge.style.left = `${(worldX + renderW * 0.22).toFixed(1)}px`
           ledge.style.top = `${(renderTop + renderH - 8).toFixed(1)}px`
@@ -324,11 +325,11 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
     <div className="character-box">
       <div className="character-box__hud">
         <span className="mono-tag">
-          {departed ? 'STATUS // CLIMBED OUT · JUMPING' : 'AVATAR // 2D IK GHIBLI RIG'}
+          {departed ? 'CLIMBED OUT' : 'AVATAR // 2D'}
         </span>
         <button
           type="button"
-          className="pill-btn"
+          className="pill-btn pill-btn--compact"
           onClick={() => setLockedInBox((prev) => !prev)}
           aria-label={
             lockedInBox
@@ -337,70 +338,54 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
           }
         >
           {lockedInBox ? (
-            <Eye size={13} aria-hidden="true" />
+            <Eye size={12} aria-hidden="true" />
           ) : (
-            <EyeOff size={13} aria-hidden="true" />
+            <EyeOff size={12} aria-hidden="true" />
           )}
-          <span>{lockedInBox ? 'UNLOCK CLIMB' : 'LOCK IN BOX'}</span>
+          <span>{lockedInBox ? 'UNLOCK' : 'LOCK'}</span>
         </button>
       </div>
 
-      <div className="character-box__stage">
-        <div className="character-box__copy">
-          <span className="mono-tag">INTERACTIVE 2D COMPANION</span>
-          <p className="character-box__headline">
-            {departed
-              ? 'Climbed out of the box to follow your scroll.'
-              : 'Hello! Scroll down — watch me climb out and jump along.'}
-          </p>
-          <p className="character-box__sub">
-            {departed
-              ? 'Keep scrolling down: right before I go off-screen, I crouch and leap to the next ledge.'
-              : '60fps 2-bone IK Ghibli animation · Moves with your cursor & scroll.'}
-          </p>
-        </div>
+      <div ref={slotRef} className="character-slot">
+        {departed && (
+          <div className="character-slot__ghost" aria-hidden="true">
+            <span className="mono-tag">CLIMBED OUT</span>
+          </div>
+        )}
 
-        <div ref={slotRef} className="character-slot">
-          {departed && (
-            <div className="character-slot__ghost" aria-hidden="true">
-              <span className="mono-tag">CLIMBED OUT</span>
-            </div>
-          )}
+        <div
+          ref={jumperRef}
+          className={
+            departed
+              ? 'character-jumper character-jumper--floating'
+              : 'character-jumper'
+          }
+        >
+          <div className="character-bubble" aria-live="polite">
+            <span>{bubbleText}</span>
+            {departed && (
+              <ChevronUp size={13} aria-hidden="true" className="bubble-up" />
+            )}
+          </div>
 
-          <div
-            ref={jumperRef}
-            className={
+          <button
+            type="button"
+            className="character-sprite-btn"
+            onClick={handleCharacterTap}
+            aria-label={
               departed
-                ? 'character-jumper character-jumper--floating'
-                : 'character-jumper'
+                ? 'Scroll back to top with Soham avatar'
+                : 'Wave hello to Soham avatar'
             }
           >
-            <div className="character-bubble" aria-live="polite">
-              <span>{bubbleText}</span>
-              {departed && (
-                <ChevronUp size={13} aria-hidden="true" className="bubble-up" />
-              )}
-            </div>
-
-            <button
-              type="button"
-              className="character-sprite-btn"
-              onClick={handleCharacterTap}
-              aria-label={
-                departed
-                  ? 'Scroll back to top with Soham avatar'
-                  : 'Wave hello to Soham avatar'
-              }
-            >
-              <CharacterCanvas
-                poseRef={poseRef}
-                phaseProgressRef={phaseProgressRef}
-                dustBurstRef={dustBurstRef}
-                airborneRef={airborneRef}
-                reducedMotion={reducedMotion}
-              />
-            </button>
-          </div>
+            <CharacterCanvas
+              poseRef={poseRef}
+              phaseProgressRef={phaseProgressRef}
+              dustBurstRef={dustBurstRef}
+              airborneRef={airborneRef}
+              reducedMotion={reducedMotion}
+            />
+          </button>
         </div>
       </div>
 
