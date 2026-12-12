@@ -138,21 +138,22 @@ export const PROJECTS: ProjectItem[] = [
     name: 'Portfolio',
     tagline: 'Monochrome Topographic Developer Portfolio on Cloudflare Pages',
     summary:
-      'Black-and-white cartographic portfolio featuring a 2D interactive particle intro stage, native accessible project dialogs, and live-synced LaTeX resume delivery.',
+      'Black-and-white cartographic portfolio featuring a 60fps 2D articulated Ghibli avatar that climbs out and leaps along with your scroll.',
     stack: [
       'React',
       'TypeScript',
       'Vite',
-      'HTML5 Canvas',
+      'SVG 2-Bone IK',
       'SVG Isolines',
       'Cloudflare Pages',
     ],
     highlights: [
-      'Procedural marching-squares topographic contour backdrop paired with an interactive 2D particle formation intro and cursor physics.',
+      'Procedural marching-squares topographic contour backdrop paired with a 60fps SVG 2-bone IK Ghibli avatar that climbs out of its hero box and jumps from ledge to ledge on scroll.',
       'Accessible native <dialog> case-study viewer, OS-synced light/dark monochrome scheme with zero-FOUC inline boot, and reduced-motion controls.',
       'Connected directly to GitHub Actions LaTeX CI so resume updates propagate automatically.',
     ],
-    repoUrl: 'https://github.com/sohamchitimali/portfolio',
+    repoUrl: 'https://github.com/sohamchitimali/sohamchitimali-portfolio',
+    liveUrl: 'https://sohamchitimali.pages.dev/',
   },
 ]
 
