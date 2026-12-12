@@ -8,7 +8,7 @@ interface CharacterStageProps {
 }
 
 const SECTION_LINES: Record<string, string> = {
-  hero: 'Hello! Scroll down — watch me climb out!',
+  hero: 'Scroll down — I am tagging along!',
   projects: 'Projects! Tap DETAILS on any build.',
   experience: 'Hitachi Digital & Viswam.AI.',
   skills: 'Python, TypeScript, Java & GenAI.',
@@ -16,7 +16,13 @@ const SECTION_LINES: Record<string, string> = {
   footer: 'Want to collaborate? Reach out!',
 }
 
-type LocState = 'inside' | 'climbing-out' | 'climbing-in' | 'outside'
+type LocState =
+  | 'inside'
+  | 'lower-wave'
+  | 'climbing-out'
+  | 'climbing-in'
+  | 'raise-wave'
+  | 'outside'
 type MotionPhase = 'still' | 'crouch' | 'airborne' | 'land'
 
 export function CharacterStage({ activeSection }: CharacterStageProps) {
@@ -123,6 +129,26 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
         setDeparted(false)
 
         if (sy > 55) {
+          // Smoothly lower waving arm & prepare crouch BEFORE jumping out
+          locState = 'lower-wave'
+          phase = 'crouch'
+          phaseStart = now
+          poseRef.current = 'lower-wave'
+          phaseProgressRef.current = 0
+        }
+      } else if (locState === 'lower-wave') {
+        const dur = 240
+        const p = clamp((now - phaseStart) / dur, 0, 1)
+        worldX = homeX
+        worldY = homeY
+        poseRef.current = 'lower-wave'
+        phaseProgressRef.current = p
+
+        if (sy <= 30) {
+          // Scrolled right back to top before jumping out -> smoothly raise arm back
+          startTransition('raise-wave', 'still', homeX, homeY, now)
+          poseRef.current = 'raise-wave'
+        } else if (p >= 1) {
           const targetY = clamp(sy + vh * 0.44, homeY + 100, docHeight - charH - 28)
           startTransition('climbing-out', 'airborne', sideX, targetY, now)
           setDeparted(true)
@@ -157,32 +183,65 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
           dustBurstRef.current = 1
         }
       } else if (locState === 'climbing-in') {
-        const dur = 580
-        const p = clamp((now - phaseStart) / dur, 0, 1)
-        const e = easeOutCubic(p)
-        const arc = -Math.sin(p * Math.PI) * 90
-
-        worldX = lerp(fromX, homeX, e)
-        worldY = lerp(fromY, homeY, e) + arc
-
-        if (p > 0.62) {
-          poseRef.current = 'climb'
-          phaseProgressRef.current = (p - 0.62) / 0.38
-          airborneRef.current = false
+        if (phase === 'crouch') {
+          poseRef.current = 'crouch'
+          phaseProgressRef.current = clamp((now - phaseStart) / 130, 0, 1)
+          if (now - phaseStart > 130) {
+            phase = 'airborne'
+            phaseStart = now
+          }
         } else {
-          poseRef.current = 'jump'
-          phaseProgressRef.current = p / 0.62
-          airborneRef.current = true
-        }
+          const dur = 580
+          const p = clamp((now - phaseStart) / dur, 0, 1)
+          const e = easeOutCubic(p)
+          const arc = -Math.sin(p * Math.PI) * 90
 
-        if (p >= 1) {
-          locState = 'inside'
-          phase = 'still'
-          worldX = homeX
-          worldY = homeY
-          airborneRef.current = false
-          poseRef.current = 'wave'
-          setDeparted(false)
+          worldX = lerp(fromX, homeX, e)
+          worldY = lerp(fromY, homeY, e) + arc
+
+          if (p > 0.65) {
+            poseRef.current = 'climb'
+            phaseProgressRef.current = (p - 0.65) / 0.35
+            airborneRef.current = false
+          } else {
+            poseRef.current = 'jump'
+            phaseProgressRef.current = p / 0.65
+            airborneRef.current = true
+          }
+
+          if (p >= 1) {
+            locState = 'raise-wave'
+            phase = 'land'
+            phaseStart = now
+            worldX = homeX
+            worldY = homeY
+            airborneRef.current = false
+            setDeparted(false)
+            poseRef.current = 'land'
+          }
+        }
+      } else if (locState === 'raise-wave') {
+        worldX = homeX
+        worldY = homeY
+        if (phase === 'land') {
+          poseRef.current = 'land'
+          if (now - phaseStart > 160) {
+            phase = 'still'
+            phaseStart = now
+            poseRef.current = 'raise-wave'
+            phaseProgressRef.current = 0
+          }
+        } else {
+          const dur = 280
+          const p = clamp((now - phaseStart) / dur, 0, 1)
+          poseRef.current = 'raise-wave'
+          phaseProgressRef.current = p
+          if (p >= 1) {
+            locState = 'inside'
+            phase = 'still'
+            poseRef.current = 'wave'
+            phaseProgressRef.current = 0
+          }
         }
       } else if (locState === 'outside') {
         setDeparted(true)
@@ -232,7 +291,7 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
           worldX = sideX
 
           if (sy <= 55) {
-            startTransition('climbing-in', 'airborne', homeX, homeY, now)
+            startTransition('climbing-in', 'crouch', homeX, homeY, now)
           } else if (screenY < 84) {
             const nextY = clamp(
               sy + vh * 0.52,
@@ -257,7 +316,7 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
         }
       }
 
-      if (locState === 'inside') {
+      if (locState === 'inside' || locState === 'lower-wave' || locState === 'raise-wave') {
         jumper.style.position = 'relative'
         jumper.style.left = ''
         jumper.style.top = ''
@@ -366,7 +425,7 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
             aria-label={
               departed
                 ? 'Scroll back to top with Soham avatar'
-                : 'Wave hello to Soham avatar'
+                : 'Scroll to projects with Soham avatar'
             }
           >
             <CharacterCanvas

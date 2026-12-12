@@ -1,5 +1,7 @@
 export type PoseState =
   | 'wave'
+  | 'lower-wave'
+  | 'raise-wave'
   | 'stand'
   | 'climb'
   | 'crouch'
@@ -11,6 +13,8 @@ export interface RigPose {
   hipY: number
   torsoRot: number
   headRot: number
+  waveShoulder: number
+  waveElbow: number
   lShoulder: number
   lElbow: number
   rShoulder: number
@@ -23,12 +27,12 @@ export interface RigPose {
   rAnkle: number
   scaleX: number
   scaleY: number
-  useWaveArm: boolean
-  happyFace: boolean
+  waveArmBlend: number
+  happyBlend: number
 }
 
 export const RIG_ORIGINS = {
-  // Coordinates in original 864x1152 space relative to hipCenter (432, 650)
+  // Coordinates in 864x1152 space relative to hipCenter (432, 650)
   torso: { x: -132, y: -372, w: 270, h: 390 },
   pelvis: { x: -110, y: -4, w: 220, h: 96 },
   neck: { x: 0, y: -358 },
@@ -74,10 +78,6 @@ export function easeInOutSine(t: number): number {
   return -(Math.cos(Math.PI * t) - 1) / 2
 }
 
-/**
- * Analytical 2-bone Inverse Kinematics solver in rig coordinates (y-down, angles in radians
- * where 0 = straight down +Y, positive = clockwise).
- */
 export function solveTwoBoneIK(
   rootX: number,
   rootY: number,
@@ -122,13 +122,11 @@ export function computeTargetPose(
   phaseProgress: number,
   lookBias: number,
 ): RigPose {
-  // Subtle anime breathing with slight follow-through on head & shoulders
   const breath = Math.sin(timeSec * 2.1)
   const breathLag = Math.sin(timeSec * 2.1 - 0.45)
   const footFloorY = 355
 
   if (state === 'wave') {
-    // Smooth eased wave on the authentic Ghibli waving arm (overlapping elbow follow-through)
     const waveRaw = (Math.sin(timeSec * 3.8) + 1) * 0.5
     const waveEased = easeInOutSine(waveRaw) * 2 - 1
     const elbowLagRaw = (Math.sin(timeSec * 3.8 - 0.55) + 1) * 0.5
@@ -139,8 +137,10 @@ export function computeTargetPose(
       hipY: breath * 3.0,
       torsoRot: breath * 0.012,
       headRot: clamp(lookBias * 0.09 + breathLag * 0.022, -0.12, 0.12),
-      lShoulder: waveEased * 4.5 * DEG,
-      lElbow: elbowEased * 10.5 * DEG,
+      waveShoulder: waveEased * 4.5 * DEG,
+      waveElbow: elbowEased * 10.5 * DEG,
+      lShoulder: 72 * DEG,
+      lElbow: 52 * DEG,
       rShoulder: -3 * DEG - breathLag * 1.8 * DEG,
       rElbow: -4 * DEG,
       lHip: 1.5 * DEG,
@@ -151,8 +151,62 @@ export function computeTargetPose(
       rAnkle: 0,
       scaleX: 1,
       scaleY: 1,
-      useWaveArm: true,
-      happyFace: false,
+      waveArmBlend: 1,
+      happyBlend: 0,
+    }
+  }
+
+  if (state === 'lower-wave') {
+    // Smoothly lowers waving arm & cross-fades to lowered action arm before climbing
+    const p = easeInOutSine(clamp(phaseProgress, 0, 1))
+    return {
+      hipX: 0,
+      hipY: lerp(0, 26, p),
+      torsoRot: lerp(0, -6 * DEG, p),
+      headRot: lerp(0, 4 * DEG, p),
+      waveShoulder: lerp(0, -34 * DEG, p),
+      waveElbow: lerp(0, -38 * DEG, p),
+      lShoulder: lerp(72 * DEG, 42 * DEG, p),
+      lElbow: lerp(52 * DEG, 40 * DEG, p),
+      rShoulder: lerp(-3 * DEG, 12 * DEG, p),
+      rElbow: lerp(-4 * DEG, 16 * DEG, p),
+      lHip: lerp(1.5 * DEG, -14 * DEG, p),
+      lKnee: lerp(-1.5 * DEG, 26 * DEG, p),
+      lAnkle: lerp(0, -12 * DEG, p),
+      rHip: lerp(-1.5 * DEG, -14 * DEG, p),
+      rKnee: lerp(1.5 * DEG, 26 * DEG, p),
+      rAnkle: lerp(0, -12 * DEG, p),
+      scaleX: lerp(1, 1.02, p),
+      scaleY: lerp(1, 0.98, p),
+      waveArmBlend: clamp(1 - p * 1.35, 0, 1),
+      happyBlend: 0,
+    }
+  }
+
+  if (state === 'raise-wave') {
+    // Smoothly lifts left arm from neutral side into waving position after landing in box
+    const p = easeInOutSine(clamp(phaseProgress, 0, 1))
+    return {
+      hipX: 0,
+      hipY: lerp(4, 0, p),
+      torsoRot: lerp(-3 * DEG, 0, p),
+      headRot: 0,
+      waveShoulder: lerp(-36 * DEG, 0, p),
+      waveElbow: lerp(-38 * DEG, 0, p),
+      lShoulder: lerp(12 * DEG, 72 * DEG, p),
+      lElbow: lerp(16 * DEG, 52 * DEG, p),
+      rShoulder: lerp(-8 * DEG, -3 * DEG, p),
+      rElbow: lerp(-12 * DEG, -4 * DEG, p),
+      lHip: 1.5 * DEG,
+      lKnee: -1.5 * DEG,
+      lAnkle: 0,
+      rHip: -1.5 * DEG,
+      rKnee: 1.5 * DEG,
+      rAnkle: 0,
+      scaleX: 1,
+      scaleY: 1,
+      waveArmBlend: clamp((p - 0.15) * 1.35, 0, 1),
+      happyBlend: 0,
     }
   }
 
@@ -184,6 +238,8 @@ export function computeTargetPose(
       hipY: hipDrop,
       torsoRot: -14 * DEG,
       headRot: 10 * DEG,
+      waveShoulder: -34 * DEG,
+      waveElbow: -38 * DEG,
       lShoulder: (58 + scramble * 18) * DEG,
       lElbow: (52 - scramble * 12) * DEG,
       rShoulder: (46 - scramble * 16) * DEG,
@@ -196,8 +252,8 @@ export function computeTargetPose(
       rAnkle: -ikR.upperAngle - ikR.lowerAngle + 8 * DEG,
       scaleX: 0.98,
       scaleY: 1.02,
-      useWaveArm: false,
-      happyFace: true,
+      waveArmBlend: 0,
+      happyBlend: 1,
     }
   }
 
@@ -214,6 +270,8 @@ export function computeTargetPose(
       hipY,
       torsoRot,
       headRot: -torsoRot * 0.72,
+      waveShoulder: -34 * DEG,
+      waveElbow: -38 * DEG,
       lShoulder: (state === 'land' ? 36 : -32) * DEG,
       lElbow: 34 * DEG,
       rShoulder: (state === 'land' ? -38 : -36) * DEG,
@@ -226,8 +284,8 @@ export function computeTargetPose(
       rAnkle: -(ikR.upperAngle + ikR.lowerAngle),
       scaleX: state === 'land' ? 1.07 : 1.04,
       scaleY: state === 'land' ? 0.92 : 0.95,
-      useWaveArm: false,
-      happyFace: false,
+      waveArmBlend: 0,
+      happyBlend: 0,
     }
   }
 
@@ -242,6 +300,8 @@ export function computeTargetPose(
       hipY: -20 * tuck,
       torsoRot,
       headRot: -torsoRot * 0.5 + lookBias * 0.06,
+      waveShoulder: -34 * DEG,
+      waveElbow: -38 * DEG,
       lShoulder: (108 - p * 28) * DEG,
       lElbow: 24 * DEG,
       rShoulder: (-98 + p * 22) * DEG,
@@ -254,17 +314,18 @@ export function computeTargetPose(
       rAnkle: 20 * DEG,
       scaleX: 2 - stretch,
       scaleY: stretch,
-      useWaveArm: false,
-      happyFace: true,
+      waveArmBlend: 0,
+      happyBlend: 1,
     }
   }
 
-  // 'stand' — calm perched stance with subtle anime breathing & follow-through
   return {
     hipX: 0,
     hipY: breath * 2.8,
     torsoRot: breath * 0.014,
     headRot: clamp(lookBias * 0.1 - 0.02 + breathLag * 0.02, -0.13, 0.12),
+    waveShoulder: -36 * DEG,
+    waveElbow: -38 * DEG,
     lShoulder: (8 + breathLag * 2.5) * DEG,
     lElbow: (14 - breath * 2.5) * DEG,
     rShoulder: (-8 - breathLag * 2.5) * DEG,
@@ -277,8 +338,8 @@ export function computeTargetPose(
     rAnkle: 0,
     scaleX: 1,
     scaleY: 1,
-    useWaveArm: false,
-    happyFace: false,
+    waveArmBlend: 0,
+    happyBlend: 0,
   }
 }
 
@@ -294,6 +355,8 @@ export function dampRigPose(
     hipY: lerp(curr.hipY, target.hipY, k),
     torsoRot: lerp(curr.torsoRot, target.torsoRot, k),
     headRot: lerp(curr.headRot, target.headRot, k),
+    waveShoulder: lerp(curr.waveShoulder, target.waveShoulder, k),
+    waveElbow: lerp(curr.waveElbow, target.waveElbow, k),
     lShoulder: lerp(curr.lShoulder, target.lShoulder, k),
     lElbow: lerp(curr.lElbow, target.lElbow, k),
     rShoulder: lerp(curr.rShoulder, target.rShoulder, k),
@@ -306,7 +369,7 @@ export function dampRigPose(
     rAnkle: lerp(curr.rAnkle, target.rAnkle, k),
     scaleX: lerp(curr.scaleX, target.scaleX, k),
     scaleY: lerp(curr.scaleY, target.scaleY, k),
-    useWaveArm: target.useWaveArm,
-    happyFace: target.happyFace,
+    waveArmBlend: lerp(curr.waveArmBlend, target.waveArmBlend, k),
+    happyBlend: lerp(curr.happyBlend, target.happyBlend, k),
   }
 }

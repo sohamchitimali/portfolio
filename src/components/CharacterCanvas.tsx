@@ -15,27 +15,14 @@ export interface CharacterCanvasProps {
   reducedMotion: boolean
 }
 
-const PART_URLS = {
-  torso: '/rig/torso.webp',
-  pelvis: '/rig/pelvis.webp',
-  headSmile: '/rig/head-smile.webp',
-  headHappy: '/rig/head-happy.webp',
-  waveUpperL: '/rig/wave-upper-l.webp',
-  waveForearmL: '/rig/wave-forearm-l.webp',
-  armUpperL: '/rig/arm-upper-l.webp',
-  armUpperR: '/rig/arm-upper-r.webp',
-  armLowerL: '/rig/arm-lower-l.webp',
-  armLowerR: '/rig/arm-lower-r.webp',
-  thighL: '/rig/thigh-l.webp',
-  thighR: '/rig/thigh-r.webp',
-  shinL: '/rig/shin-l.webp',
-  shinR: '/rig/shin-r.webp',
-  shoeL: '/rig/shoe-l.webp',
-  shoeR: '/rig/shoe-r.webp',
-} as const
+const DEG_PER_RAD = 180 / Math.PI
+const deg = (rad: number) => ((rad * DEG_PER_RAD).toFixed(2))
 
-type PartKey = keyof typeof PART_URLS
-
+/**
+ * 60fps SVG skeletal puppet renderer using 3x-resolution Ghibli slices.
+ * Because transforms run inside a native SVG viewBox, browser zoom and pinch-zoom
+ * re-rasterize natively at full resolution without canvas pixelation.
+ */
 export function CharacterCanvas({
   poseRef,
   phaseProgressRef,
@@ -43,115 +30,179 @@ export function CharacterCanvas({
   airborneRef,
   reducedMotion,
 }: CharacterCanvasProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const pointerLookRef = useRef<number>(0)
+
+  const shadowRef = useRef<SVGEllipseElement | null>(null)
+  const windRef = useRef<SVGGElement | null>(null)
+  const dustRef = useRef<SVGGElement | null>(null)
+  const dustLeftRef = useRef<SVGPathElement | null>(null)
+  const dustRightRef = useRef<SVGPathElement | null>(null)
+
+  const rootRef = useRef<SVGGElement | null>(null)
+  const lHipRef = useRef<SVGGElement | null>(null)
+  const lKneeRef = useRef<SVGGElement | null>(null)
+  const lAnkleRef = useRef<SVGGElement | null>(null)
+  const rHipRef = useRef<SVGGElement | null>(null)
+  const rKneeRef = useRef<SVGGElement | null>(null)
+  const rAnkleRef = useRef<SVGGElement | null>(null)
+
+  const rShoulderRef = useRef<SVGGElement | null>(null)
+  const rElbowRef = useRef<SVGGElement | null>(null)
+  const neckRef = useRef<SVGGElement | null>(null)
+  const headSmileRef = useRef<SVGImageElement | null>(null)
+  const headHappyRef = useRef<SVGImageElement | null>(null)
+  const blinkRef = useRef<SVGGElement | null>(null)
+
+  const waveArmGroupRef = useRef<SVGGElement | null>(null)
+  const waveShoulderRef = useRef<SVGGElement | null>(null)
+  const waveElbowRef = useRef<SVGGElement | null>(null)
+
+  const actionArmGroupRef = useRef<SVGGElement | null>(null)
+  const lShoulderRef = useRef<SVGGElement | null>(null)
+  const lElbowRef = useRef<SVGGElement | null>(null)
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
-      const norm = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1
-      pointerLookRef.current = norm
+      pointerLookRef.current = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1
     }
     window.addEventListener('pointermove', onPointerMove, { passive: true })
     return () => window.removeEventListener('pointermove', onPointerMove)
   }, [])
 
   useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-
-    const images = new Map<PartKey, HTMLImageElement>()
-    let loadedCount = 0
-    const totalParts = Object.keys(PART_URLS).length
-
-    for (const [key, url] of Object.entries(PART_URLS) as [PartKey, string][]) {
-      const img = new Image()
-      img.src = url
-      img.onload = () => {
-        loadedCount += 1
-      }
-      images.set(key, img)
-    }
-
     let currentPose: RigPose = computeTargetPose('wave', 0, 0, 0)
     let lastTime = performance.now()
     let nextBlinkAt = lastTime + 2400
     let rafId = 0
 
-    const drawPart = (
-      key: PartKey,
-      ax: number,
-      ay: number,
-      w: number,
-      h: number,
-    ) => {
-      const img = images.get(key)
-      if (!img || !img.complete || img.naturalWidth === 0) return
-      ctx.drawImage(img, -ax, -ay, w, h)
-    }
+    const applyToDom = (p: RigPose, blink: number, dt: number) => {
+      rootRef.current?.setAttribute(
+        'transform',
+        `translate(${p.hipX.toFixed(1)}, ${p.hipY.toFixed(1)}) scale(${p.scaleX.toFixed(3)}, ${p.scaleY.toFixed(3)}) rotate(${deg(p.torsoRot)})`,
+      )
 
-    const drawBlinkLids = (blinkAmount: number, happy: boolean) => {
-      if (blinkAmount <= 0.05 || happy) return
-      const eyeY = -98
-      const leftEyeX = -32
-      const rightEyeX = 32
-      const lidH = 26 * blinkAmount
-
-      ctx.save()
-      ctx.fillStyle = '#cd8c5b'
-      ctx.strokeStyle = '#1d1714'
-      ctx.lineWidth = 3.2
-      ctx.lineCap = 'round'
-
-      for (const ex of [leftEyeX, rightEyeX]) {
-        ctx.beginPath()
-        ctx.ellipse(
-          ex,
-          eyeY - 12 + lidH * 0.5,
-          22,
-          Math.max(2, lidH * 0.55),
-          0,
-          0,
-          Math.PI * 2,
+      if (shadowRef.current) {
+        shadowRef.current.setAttribute('cx', (p.hipX * 0.4).toFixed(1))
+        shadowRef.current.setAttribute('rx', airborneRef.current ? '105' : '162')
+        shadowRef.current.setAttribute(
+          'opacity',
+          airborneRef.current ? '0.13' : '0.24',
         )
-        ctx.fill()
-        if (blinkAmount > 0.65) {
-          ctx.beginPath()
-          ctx.moveTo(ex - 18, eyeY)
-          ctx.quadraticCurveTo(ex, eyeY + 5, ex + 18, eyeY)
-          ctx.stroke()
+      }
+
+      if (windRef.current) {
+        windRef.current.setAttribute(
+          'opacity',
+          airborneRef.current && !reducedMotion ? '0.26' : '0',
+        )
+      }
+
+      if (dustRef.current && dustLeftRef.current && dustRightRef.current) {
+        const d = dustBurstRef.current
+        if (d > 0.02) {
+          const spread = (1 - d) * 95
+          dustRef.current.setAttribute('opacity', (d * 0.65).toFixed(2))
+          dustLeftRef.current.setAttribute(
+            'd',
+            `M${(-115 - spread).toFixed(0)} 452 Q${(-155 - spread).toFixed(0)} 412 ${(-195 - spread).toFixed(0)} 448`,
+          )
+          dustRightRef.current.setAttribute(
+            'd',
+            `M${(115 + spread).toFixed(0)} 452 Q${(155 + spread).toFixed(0)} 412 ${(195 + spread).toFixed(0)} 448`,
+          )
+          dustBurstRef.current = Math.max(0, d - dt * 3.4)
+        } else {
+          dustRef.current.setAttribute('opacity', '0')
         }
       }
-      ctx.restore()
+
+      lHipRef.current?.setAttribute(
+        'transform',
+        `translate(${RIG_ORIGINS.lHip.x}, ${RIG_ORIGINS.lHip.y}) rotate(${deg(p.lHip)})`,
+      )
+      lKneeRef.current?.setAttribute(
+        'transform',
+        `translate(0, ${RIG_ORIGINS.thighL.len}) rotate(${deg(p.lKnee)})`,
+      )
+      lAnkleRef.current?.setAttribute(
+        'transform',
+        `translate(0, ${RIG_ORIGINS.shinL.len}) rotate(${deg(p.lAnkle)})`,
+      )
+
+      rHipRef.current?.setAttribute(
+        'transform',
+        `translate(${RIG_ORIGINS.rHip.x}, ${RIG_ORIGINS.rHip.y}) rotate(${deg(p.rHip)})`,
+      )
+      rKneeRef.current?.setAttribute(
+        'transform',
+        `translate(0, ${RIG_ORIGINS.thighR.len}) rotate(${deg(p.rKnee)})`,
+      )
+      rAnkleRef.current?.setAttribute(
+        'transform',
+        `translate(0, ${RIG_ORIGINS.shinR.len}) rotate(${deg(p.rAnkle)})`,
+      )
+
+      rShoulderRef.current?.setAttribute(
+        'transform',
+        `translate(${RIG_ORIGINS.rShoulder.x}, ${RIG_ORIGINS.rShoulder.y}) rotate(${deg(p.rShoulder)})`,
+      )
+      rElbowRef.current?.setAttribute(
+        'transform',
+        `translate(0, ${RIG_ORIGINS.armUpperR.len}) rotate(${deg(p.rElbow)})`,
+      )
+
+      neckRef.current?.setAttribute(
+        'transform',
+        `translate(${RIG_ORIGINS.neck.x}, ${RIG_ORIGINS.neck.y}) rotate(${deg(p.headRot)})`,
+      )
+
+      if (headSmileRef.current && headHappyRef.current) {
+        const hb = clampVal(p.happyBlend, 0, 1)
+        headSmileRef.current.setAttribute('opacity', (1 - hb).toFixed(3))
+        headHappyRef.current.setAttribute('opacity', hb.toFixed(3))
+      }
+
+      if (blinkRef.current) {
+        if (blink > 0.08 && p.happyBlend < 0.4) {
+          blinkRef.current.setAttribute('opacity', '1')
+          blinkRef.current.setAttribute(
+            'transform',
+            `translate(0, -98) scale(1, ${blink.toFixed(2)})`,
+          )
+        } else {
+          blinkRef.current.setAttribute('opacity', '0')
+        }
+      }
+
+      // Smooth cross-faded left arm (waving arm <-> neutral/action arm)
+      const wb = clampVal(p.waveArmBlend, 0, 1)
+      if (waveArmGroupRef.current && actionArmGroupRef.current) {
+        waveArmGroupRef.current.setAttribute('opacity', wb.toFixed(3))
+        actionArmGroupRef.current.setAttribute('opacity', (1 - wb).toFixed(3))
+      }
+
+      waveShoulderRef.current?.setAttribute(
+        'transform',
+        `translate(${RIG_ORIGINS.waveShoulder.x}, ${RIG_ORIGINS.waveShoulder.y}) rotate(${deg(p.waveShoulder)})`,
+      )
+      waveElbowRef.current?.setAttribute(
+        'transform',
+        `translate(${RIG_ORIGINS.waveUpperL.dx}, ${RIG_ORIGINS.waveUpperL.dy}) rotate(${deg(p.waveElbow)})`,
+      )
+
+      lShoulderRef.current?.setAttribute(
+        'transform',
+        `translate(${RIG_ORIGINS.lShoulder.x}, ${RIG_ORIGINS.lShoulder.y}) rotate(${deg(p.lShoulder)})`,
+      )
+      lElbowRef.current?.setAttribute(
+        'transform',
+        `translate(0, ${RIG_ORIGINS.armUpperL.len}) rotate(${deg(p.lElbow)})`,
+      )
     }
 
-    const renderFrame = (now: number) => {
+    const tick = (now: number) => {
       const dt = Math.max(0.001, (now - lastTime) / 1000)
       lastTime = now
-
-      const rect = canvas.getBoundingClientRect()
-      const cssW = Math.max(120, Math.round(rect.width))
-      const cssH = Math.max(180, Math.round(rect.height))
-      // Allow up to 4x DPR so browser zoom never blurs the canvas
-      const dpr = Math.min(window.devicePixelRatio || 1, 4)
-
-      const targetW = Math.round(cssW * dpr)
-      const targetH = Math.round(cssH * dpr)
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW
-        canvas.height = targetH
-      }
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      ctx.imageSmoothingEnabled = true
-      ctx.imageSmoothingQuality = 'high'
-      ctx.clearRect(0, 0, cssW, cssH)
-
-      if (loadedCount < totalParts) {
-        rafId = requestAnimationFrame(renderFrame)
-        return
-      }
 
       const activeState = reducedMotion ? 'wave' : poseRef.current
       const target = computeTargetPose(
@@ -162,7 +213,7 @@ export function CharacterCanvas({
       )
 
       const springSpeed =
-        activeState === 'jump' || activeState === 'climb' ? 20 : 14
+        activeState === 'jump' || activeState === 'climb' ? 18 : 13
       currentPose = reducedMotion
         ? target
         : dampRigPose(currentPose, target, dt, springSpeed)
@@ -170,285 +221,249 @@ export function CharacterCanvas({
       let blinkAmount = 0
       if (!reducedMotion) {
         if (now > nextBlinkAt) {
-          const blinkElapsed = now - nextBlinkAt
-          const blinkDur = 150
-          if (blinkElapsed < blinkDur) {
-            blinkAmount = Math.sin((blinkElapsed / blinkDur) * Math.PI)
+          const elapsed = now - nextBlinkAt
+          if (elapsed < 150) {
+            blinkAmount = Math.sin((elapsed / 150) * Math.PI)
           } else {
             nextBlinkAt = now + 2600 + Math.random() * 2400
           }
         }
       }
 
-      // Generous headroom (~680px above hip, ~510px below hip) so hair and waving hand never clip
-      const rigScale = Math.min(cssW / 660, cssH / 1200)
-      const originX = cssW / 2
-      const originY = cssH * 0.57
-      const inkColor = getComputedStyle(canvas).color || '#f4f4f5'
-
-      ctx.save()
-      ctx.translate(originX, originY)
-      ctx.scale(rigScale, rigScale)
-
-      // Ground shadow ellipse
-      ctx.save()
-      ctx.fillStyle = inkColor
-      ctx.globalAlpha = airborneRef.current ? 0.13 : 0.24
-      ctx.beginPath()
-      ctx.ellipse(
-        currentPose.hipX * 0.4,
-        462,
-        airborneRef.current ? 105 : 162,
-        18,
-        0,
-        0,
-        Math.PI * 2,
-      )
-      ctx.fill()
-      ctx.restore()
-
-      // 2D Manga wind streaks while airborne
-      if (airborneRef.current && !reducedMotion) {
-        ctx.save()
-        ctx.strokeStyle = inkColor
-        ctx.globalAlpha = 0.26
-        ctx.lineWidth = 4
-        ctx.lineCap = 'round'
-        for (const [sx, sy, len] of [
-          [-210, -240, 85],
-          [-240, -70, 110],
-          [220, -180, 95],
-          [205, 40, 75],
-        ]) {
-          ctx.beginPath()
-          ctx.moveTo(sx, sy)
-          ctx.lineTo(sx, sy + len)
-          ctx.stroke()
-        }
-        ctx.restore()
-      }
-
-      // Landing dust puffs
-      if (dustBurstRef.current > 0.02) {
-        const dp = 1 - dustBurstRef.current
-        ctx.save()
-        ctx.strokeStyle = inkColor
-        ctx.globalAlpha = dustBurstRef.current * 0.65
-        ctx.lineWidth = 4.5
-        ctx.lineCap = 'round'
-        const spread = dp * 95
-        ctx.beginPath()
-        ctx.moveTo(-115 - spread, 452)
-        ctx.quadraticCurveTo(-155 - spread, 412, -195 - spread, 448)
-        ctx.moveTo(115 + spread, 452)
-        ctx.quadraticCurveTo(155 + spread, 412, 195 + spread, 448)
-        ctx.stroke()
-        ctx.restore()
-        dustBurstRef.current = Math.max(0, dustBurstRef.current - dt * 3.4)
-      }
-
-      // Root hip transform + squash & stretch
-      ctx.translate(currentPose.hipX, currentPose.hipY)
-      ctx.scale(currentPose.scaleX, currentPose.scaleY)
-      ctx.rotate(currentPose.torsoRot)
-
-      // 1. PELVIS / HIP BRIDGE (seals hips seamlessly behind thighs)
-      const pelvisImg = images.get('pelvis')
-      if (pelvisImg && pelvisImg.complete) {
-        ctx.drawImage(
-          pelvisImg,
-          RIG_ORIGINS.pelvis.x,
-          RIG_ORIGINS.pelvis.y,
-          RIG_ORIGINS.pelvis.w,
-          RIG_ORIGINS.pelvis.h,
-        )
-      }
-
-      // 2. LEFT LEG
-      ctx.save()
-      ctx.translate(RIG_ORIGINS.lHip.x, RIG_ORIGINS.lHip.y)
-      ctx.rotate(currentPose.lHip)
-      drawPart(
-        'thighL',
-        RIG_ORIGINS.thighL.ax,
-        RIG_ORIGINS.thighL.ay,
-        RIG_ORIGINS.thighL.w,
-        RIG_ORIGINS.thighL.h,
-      )
-      ctx.translate(0, RIG_ORIGINS.thighL.len)
-      ctx.rotate(currentPose.lKnee)
-      ctx.save()
-      ctx.translate(0, RIG_ORIGINS.shinL.len)
-      ctx.rotate(currentPose.lAnkle)
-      drawPart(
-        'shoeL',
-        RIG_ORIGINS.shoeL.ax,
-        RIG_ORIGINS.shoeL.ay,
-        RIG_ORIGINS.shoeL.w,
-        RIG_ORIGINS.shoeL.h,
-      )
-      ctx.restore()
-      drawPart(
-        'shinL',
-        RIG_ORIGINS.shinL.ax,
-        RIG_ORIGINS.shinL.ay,
-        RIG_ORIGINS.shinL.w,
-        RIG_ORIGINS.shinL.h,
-      )
-      ctx.restore()
-
-      // 3. RIGHT LEG
-      ctx.save()
-      ctx.translate(RIG_ORIGINS.rHip.x, RIG_ORIGINS.rHip.y)
-      ctx.rotate(currentPose.rHip)
-      drawPart(
-        'thighR',
-        RIG_ORIGINS.thighR.ax,
-        RIG_ORIGINS.thighR.ay,
-        RIG_ORIGINS.thighR.w,
-        RIG_ORIGINS.thighR.h,
-      )
-      ctx.translate(0, RIG_ORIGINS.thighR.len)
-      ctx.rotate(currentPose.rKnee)
-      ctx.save()
-      ctx.translate(0, RIG_ORIGINS.shinR.len)
-      ctx.rotate(currentPose.rAnkle)
-      drawPart(
-        'shoeR',
-        RIG_ORIGINS.shoeR.ax,
-        RIG_ORIGINS.shoeR.ay,
-        RIG_ORIGINS.shoeR.w,
-        RIG_ORIGINS.shoeR.h,
-      )
-      ctx.restore()
-      drawPart(
-        'shinR',
-        RIG_ORIGINS.shinR.ax,
-        RIG_ORIGINS.shinR.ay,
-        RIG_ORIGINS.shinR.w,
-        RIG_ORIGINS.shinR.h,
-      )
-      ctx.restore()
-
-      // 4. VIEWER-RIGHT HANGING ARM
-      ctx.save()
-      ctx.translate(RIG_ORIGINS.rShoulder.x, RIG_ORIGINS.rShoulder.y)
-      ctx.rotate(currentPose.rShoulder)
-      drawPart(
-        'armUpperR',
-        RIG_ORIGINS.armUpperR.ax,
-        RIG_ORIGINS.armUpperR.ay,
-        RIG_ORIGINS.armUpperR.w,
-        RIG_ORIGINS.armUpperR.h,
-      )
-      ctx.translate(0, RIG_ORIGINS.armUpperR.len)
-      ctx.rotate(currentPose.rElbow)
-      drawPart(
-        'armLowerR',
-        RIG_ORIGINS.armLowerR.ax,
-        RIG_ORIGINS.armLowerR.ay,
-        RIG_ORIGINS.armLowerR.w,
-        RIG_ORIGINS.armLowerR.h,
-      )
-      ctx.restore()
-
-      // 5. TORSO
-      const torsoImg = images.get('torso')
-      if (torsoImg && torsoImg.complete) {
-        ctx.drawImage(
-          torsoImg,
-          RIG_ORIGINS.torso.x,
-          RIG_ORIGINS.torso.y,
-          RIG_ORIGINS.torso.w,
-          RIG_ORIGINS.torso.h,
-        )
-      }
-
-      // 6. HEAD + BLINKING
-      ctx.save()
-      ctx.translate(RIG_ORIGINS.neck.x, RIG_ORIGINS.neck.y)
-      ctx.rotate(currentPose.headRot)
-      if (currentPose.happyFace) {
-        drawPart(
-          'headHappy',
-          RIG_ORIGINS.headHappy.ax,
-          RIG_ORIGINS.headHappy.ay,
-          RIG_ORIGINS.headHappy.w,
-          RIG_ORIGINS.headHappy.h,
-        )
-      } else {
-        drawPart(
-          'headSmile',
-          RIG_ORIGINS.headSmile.ax,
-          RIG_ORIGINS.headSmile.ay,
-          RIG_ORIGINS.headSmile.w,
-          RIG_ORIGINS.headSmile.h,
-        )
-      }
-      drawBlinkLids(blinkAmount, currentPose.happyFace)
-      ctx.restore()
-
-      // 7. VIEWER-LEFT ARM (authentic Ghibli bent waving arm when inside box, matched arm when jumping)
-      if (currentPose.useWaveArm) {
-        ctx.save()
-        ctx.translate(RIG_ORIGINS.waveShoulder.x, RIG_ORIGINS.waveShoulder.y)
-        ctx.rotate(currentPose.lShoulder)
-        drawPart(
-          'waveUpperL',
-          RIG_ORIGINS.waveUpperL.ax,
-          RIG_ORIGINS.waveUpperL.ay,
-          RIG_ORIGINS.waveUpperL.w,
-          RIG_ORIGINS.waveUpperL.h,
-        )
-        ctx.translate(RIG_ORIGINS.waveUpperL.dx, RIG_ORIGINS.waveUpperL.dy)
-        ctx.rotate(currentPose.lElbow)
-        drawPart(
-          'waveForearmL',
-          RIG_ORIGINS.waveForearmL.ax,
-          RIG_ORIGINS.waveForearmL.ay,
-          RIG_ORIGINS.waveForearmL.w,
-          RIG_ORIGINS.waveForearmL.h,
-        )
-        ctx.restore()
-      } else {
-        ctx.save()
-        ctx.translate(RIG_ORIGINS.lShoulder.x, RIG_ORIGINS.lShoulder.y)
-        ctx.rotate(currentPose.lShoulder)
-        drawPart(
-          'armUpperL',
-          RIG_ORIGINS.armUpperL.ax,
-          RIG_ORIGINS.armUpperL.ay,
-          RIG_ORIGINS.armUpperL.w,
-          RIG_ORIGINS.armUpperL.h,
-        )
-        ctx.translate(0, RIG_ORIGINS.armUpperL.len)
-        ctx.rotate(currentPose.lElbow)
-        drawPart(
-          'armLowerL',
-          RIG_ORIGINS.armLowerL.ax,
-          RIG_ORIGINS.armLowerL.ay,
-          RIG_ORIGINS.armLowerL.w,
-          RIG_ORIGINS.armLowerL.h,
-        )
-        ctx.restore()
-      }
-
-      ctx.restore()
+      applyToDom(currentPose, blinkAmount, dt)
 
       if (!reducedMotion) {
-        rafId = requestAnimationFrame(renderFrame)
+        rafId = requestAnimationFrame(tick)
       }
     }
 
-    rafId = requestAnimationFrame(renderFrame)
+    rafId = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(rafId)
   }, [airborneRef, dustBurstRef, phaseProgressRef, poseRef, reducedMotion])
 
   return (
-    <canvas
-      ref={canvasRef}
-      className="character-canvas"
+    <svg
+      viewBox="-320 -610 640 1120"
+      className="character-svg"
+      role="img"
       aria-label="Interactive 2D Studio Ghibli animation of Soham"
-    />
+    >
+      {/* Ground shadow */}
+      <ellipse
+        ref={shadowRef}
+        cx="0"
+        cy="462"
+        rx="162"
+        ry="18"
+        fill="currentColor"
+        opacity="0.24"
+      />
+
+      {/* 2D Manga wind streaks while airborne */}
+      <g
+        ref={windRef}
+        stroke="currentColor"
+        strokeWidth="4"
+        strokeLinecap="round"
+        opacity="0"
+      >
+        <line x1="-210" y1="-240" x2="-210" y2="-155" />
+        <line x1="-240" y1="-70" x2="-240" y2="40" />
+        <line x1="220" y1="-180" x2="220" y2="-85" />
+        <line x1="205" y1="40" x2="205" y2="115" />
+      </g>
+
+      {/* Landing dust clouds */}
+      <g
+        ref={dustRef}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+        opacity="0"
+      >
+        <path ref={dustLeftRef} d="M-115 452 Q-155 412 -195 448" />
+        <path ref={dustRightRef} d="M115 452 Q155 412 195 448" />
+      </g>
+
+      {/* Root skeletal group */}
+      <g ref={rootRef}>
+        {/* 1. Pelvis bridge */}
+        <image
+          href="/rig/pelvis.webp"
+          x={RIG_ORIGINS.pelvis.x}
+          y={RIG_ORIGINS.pelvis.y}
+          width={RIG_ORIGINS.pelvis.w}
+          height={RIG_ORIGINS.pelvis.h}
+        />
+
+        {/* 2. Left leg */}
+        <g ref={lHipRef}>
+          <image
+            href="/rig/thigh-l.webp"
+            x={-RIG_ORIGINS.thighL.ax}
+            y={-RIG_ORIGINS.thighL.ay}
+            width={RIG_ORIGINS.thighL.w}
+            height={RIG_ORIGINS.thighL.h}
+          />
+          <g ref={lKneeRef}>
+            <g ref={lAnkleRef}>
+              <image
+                href="/rig/shoe-l.webp"
+                x={-RIG_ORIGINS.shoeL.ax}
+                y={-RIG_ORIGINS.shoeL.ay}
+                width={RIG_ORIGINS.shoeL.w}
+                height={RIG_ORIGINS.shoeL.h}
+              />
+            </g>
+            <image
+              href="/rig/shin-l.webp"
+              x={-RIG_ORIGINS.shinL.ax}
+              y={-RIG_ORIGINS.shinL.ay}
+              width={RIG_ORIGINS.shinL.w}
+              height={RIG_ORIGINS.shinL.h}
+            />
+          </g>
+        </g>
+
+        {/* 3. Right leg */}
+        <g ref={rHipRef}>
+          <image
+            href="/rig/thigh-r.webp"
+            x={-RIG_ORIGINS.thighR.ax}
+            y={-RIG_ORIGINS.thighR.ay}
+            width={RIG_ORIGINS.thighR.w}
+            height={RIG_ORIGINS.thighR.h}
+          />
+          <g ref={rKneeRef}>
+            <g ref={rAnkleRef}>
+              <image
+                href="/rig/shoe-r.webp"
+                x={-RIG_ORIGINS.shoeR.ax}
+                y={-RIG_ORIGINS.shoeR.ay}
+                width={RIG_ORIGINS.shoeR.w}
+                height={RIG_ORIGINS.shoeR.h}
+              />
+            </g>
+            <image
+              href="/rig/shin-r.webp"
+              x={-RIG_ORIGINS.shinR.ax}
+              y={-RIG_ORIGINS.shinR.ay}
+              width={RIG_ORIGINS.shinR.w}
+              height={RIG_ORIGINS.shinR.h}
+            />
+          </g>
+        </g>
+
+        {/* 4. Right hanging arm */}
+        <g ref={rShoulderRef}>
+          <image
+            href="/rig/arm-upper-r.webp"
+            x={-RIG_ORIGINS.armUpperR.ax}
+            y={-RIG_ORIGINS.armUpperR.ay}
+            width={RIG_ORIGINS.armUpperR.w}
+            height={RIG_ORIGINS.armUpperR.h}
+          />
+          <g ref={rElbowRef}>
+            <image
+              href="/rig/arm-lower-r.webp"
+              x={-RIG_ORIGINS.armLowerR.ax}
+              y={-RIG_ORIGINS.armLowerR.ay}
+              width={RIG_ORIGINS.armLowerR.w}
+              height={RIG_ORIGINS.armLowerR.h}
+            />
+          </g>
+        </g>
+
+        {/* 5. Torso */}
+        <image
+          href="/rig/torso.webp"
+          x={RIG_ORIGINS.torso.x}
+          y={RIG_ORIGINS.torso.y}
+          width={RIG_ORIGINS.torso.w}
+          height={RIG_ORIGINS.torso.h}
+        />
+
+        {/* 6. Head & blinking eyelids */}
+        <g ref={neckRef}>
+          <image
+            ref={headSmileRef}
+            href="/rig/head-smile.webp"
+            x={-RIG_ORIGINS.headSmile.ax}
+            y={-RIG_ORIGINS.headSmile.ay}
+            width={RIG_ORIGINS.headSmile.w}
+            height={RIG_ORIGINS.headSmile.h}
+          />
+          <image
+            ref={headHappyRef}
+            href="/rig/head-happy.webp"
+            x={-RIG_ORIGINS.headHappy.ax}
+            y={-RIG_ORIGINS.headHappy.ay}
+            width={RIG_ORIGINS.headHappy.w}
+            height={RIG_ORIGINS.headHappy.h}
+            opacity="0"
+          />
+          <g ref={blinkRef} transform="translate(0, -98)" opacity="0">
+            <ellipse cx="-32" cy="0" rx="22" ry="14" fill="#cd8c5b" />
+            <ellipse cx="32" cy="0" rx="22" ry="14" fill="#cd8c5b" />
+            <path
+              d="M-50 1 Q-32 7 -14 1 M14 1 Q32 7 50 1"
+              fill="none"
+              stroke="#1d1714"
+              strokeWidth="3.2"
+              strokeLinecap="round"
+            />
+          </g>
+        </g>
+
+        {/* 7a. Authentic waving left arm */}
+        <g ref={waveArmGroupRef}>
+          <g ref={waveShoulderRef}>
+            <image
+              href="/rig/wave-upper-l.webp"
+              x={-RIG_ORIGINS.waveUpperL.ax}
+              y={-RIG_ORIGINS.waveUpperL.ay}
+              width={RIG_ORIGINS.waveUpperL.w}
+              height={RIG_ORIGINS.waveUpperL.h}
+            />
+            <g ref={waveElbowRef}>
+              <image
+                href="/rig/wave-forearm-l.webp"
+                x={-RIG_ORIGINS.waveForearmL.ax}
+                y={-RIG_ORIGINS.waveForearmL.ay}
+                width={RIG_ORIGINS.waveForearmL.w}
+                height={RIG_ORIGINS.waveForearmL.h}
+              />
+            </g>
+          </g>
+        </g>
+
+        {/* 7b. Action left arm (cross-faded smoothly during lower/raise transitions) */}
+        <g ref={actionArmGroupRef} opacity="0">
+          <g ref={lShoulderRef}>
+            <image
+              href="/rig/arm-upper-l.webp"
+              x={-RIG_ORIGINS.armUpperL.ax}
+              y={-RIG_ORIGINS.armUpperL.ay}
+              width={RIG_ORIGINS.armUpperL.w}
+              height={RIG_ORIGINS.armUpperL.h}
+            />
+            <g ref={lElbowRef}>
+              <image
+                href="/rig/arm-lower-l.webp"
+                x={-RIG_ORIGINS.armLowerL.ax}
+                y={-RIG_ORIGINS.armLowerL.ay}
+                width={RIG_ORIGINS.armLowerL.w}
+                height={RIG_ORIGINS.armLowerL.h}
+              />
+            </g>
+          </g>
+        </g>
+      </g>
+    </svg>
   )
+}
+
+function clampVal(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v))
 }
