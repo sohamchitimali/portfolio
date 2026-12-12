@@ -51,7 +51,8 @@ export function CharacterCanvas({
   const neckRef = useRef<SVGGElement | null>(null)
   const headSmileRef = useRef<SVGImageElement | null>(null)
   const headHappyRef = useRef<SVGImageElement | null>(null)
-  const blinkRef = useRef<SVGGElement | null>(null)
+  const blinkLeftRef = useRef<SVGGElement | null>(null)
+  const blinkRightRef = useRef<SVGGElement | null>(null)
 
   const waveArmGroupRef = useRef<SVGGElement | null>(null)
   const waveShoulderRef = useRef<SVGGElement | null>(null)
@@ -162,15 +163,17 @@ export function CharacterCanvas({
         headHappyRef.current.setAttribute('opacity', hb.toFixed(3))
       }
 
-      if (blinkRef.current) {
-        if (blink > 0.08 && p.happyBlend < 0.4) {
-          blinkRef.current.setAttribute('opacity', '1')
-          blinkRef.current.setAttribute(
-            'transform',
-            `translate(0, -98) scale(1, ${blink.toFixed(2)})`,
-          )
+      if (blinkLeftRef.current && blinkRightRef.current) {
+        if (blink > 0.04 && p.happyBlend < 0.4) {
+          const dropY = blink * 21
+          const op = Math.min(1, blink * 1.4).toFixed(2)
+          blinkLeftRef.current.setAttribute('opacity', op)
+          blinkRightRef.current.setAttribute('opacity', op)
+          blinkLeftRef.current.setAttribute('transform', `translate(0, ${dropY.toFixed(1)})`)
+          blinkRightRef.current.setAttribute('transform', `translate(0, ${dropY.toFixed(1)})`)
         } else {
-          blinkRef.current.setAttribute('opacity', '0')
+          blinkLeftRef.current.setAttribute('opacity', '0')
+          blinkRightRef.current.setAttribute('opacity', '0')
         }
       }
 
@@ -244,10 +247,19 @@ export function CharacterCanvas({
   return (
     <svg
       viewBox="-320 -610 640 1120"
+      preserveAspectRatio="xMidYMax meet"
       className="character-svg"
       role="img"
       aria-label="Interactive 2D Studio Ghibli animation of Soham"
     >
+      <defs>
+        <clipPath id="eye-clip-l">
+          <ellipse cx="-27" cy="-82" rx="16.5" ry="11.5" />
+        </clipPath>
+        <clipPath id="eye-clip-r">
+          <ellipse cx="33" cy="-82" rx="16.5" ry="11.5" />
+        </clipPath>
+      </defs>
       {/* Ground shadow */}
       <ellipse
         ref={shadowRef}
@@ -403,16 +415,29 @@ export function CharacterCanvas({
             height={RIG_ORIGINS.headHappy.h}
             opacity="0"
           />
-          <g ref={blinkRef} transform="translate(0, -98)" opacity="0">
-            <ellipse cx="-32" cy="0" rx="22" ry="14" fill="#cd8c5b" />
-            <ellipse cx="32" cy="0" rx="22" ry="14" fill="#cd8c5b" />
-            <path
-              d="M-50 1 Q-32 7 -14 1 M14 1 Q32 7 50 1"
-              fill="none"
-              stroke="#1d1714"
-              strokeWidth="3.2"
-              strokeLinecap="round"
-            />
+          <g clipPath="url(#eye-clip-l)">
+            <g ref={blinkLeftRef} opacity="0">
+              <rect x="-46" y="-120" width="38" height="27" fill="#c79c72" />
+              <path
+                d="M-43 -94 Q-27 -89 -11 -94"
+                fill="none"
+                stroke="#1d1714"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+              />
+            </g>
+          </g>
+          <g clipPath="url(#eye-clip-r)">
+            <g ref={blinkRightRef} opacity="0">
+              <rect x="14" y="-120" width="38" height="27" fill="#c79c72" />
+              <path
+                d="M17 -94 Q33 -89 49 -94"
+                fill="none"
+                stroke="#1d1714"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+              />
+            </g>
           </g>
         </g>
 

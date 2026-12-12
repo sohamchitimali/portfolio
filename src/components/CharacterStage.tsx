@@ -61,12 +61,13 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
     let toY = 0
     let rafId = 0
 
-    const getDims = () => {
+    const getDims = (slotRect: DOMRect) => {
       const vw = window.innerWidth
       const vh = window.innerHeight
-      const charW = vw < 680 ? 156 : 194
-      const charH = Math.round(charW * (320 / 220))
-      const sideX = Math.max(8, vw - charW - (vw < 680 ? 6 : 16))
+      // Keep the exact same size inside the hero box and across every scroll/jump frame
+      const charW = slotRect.width
+      const charH = slotRect.height
+      const sideX = Math.max(8, vw - charW - (vw < 680 ? 8 : 18))
       return { vw, vh, charW, charH, sideX }
     }
 
@@ -92,8 +93,8 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
       const ledge = ledgeRef.current
       if (!slot || !jumper) return
 
-      const { vh, charW, charH, sideX } = getDims()
       const slotRect = slot.getBoundingClientRect()
+      const { vh, charW, charH, sideX } = getDims(slotRect)
       const homeX = slotRect.left
       const homeY = slotRect.top + window.scrollY
       const docHeight = document.documentElement.scrollHeight
@@ -325,22 +326,13 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
         jumper.style.zIndex = ''
         if (ledge) ledge.style.opacity = '0'
       } else {
-        const renderW =
-          locState === 'climbing-out' || locState === 'climbing-in'
-            ? lerp(
-                locState === 'climbing-out' ? slotRect.width : charW,
-                locState === 'climbing-out' ? charW : slotRect.width,
-                easeOutCubic(clamp((now - phaseStart) / 600, 0, 1)),
-              )
-            : charW
-        const renderH = Math.round(renderW * (320 / 220))
         const renderTop = worldY - sy
 
         jumper.style.position = 'fixed'
         jumper.style.left = `${worldX.toFixed(1)}px`
         jumper.style.top = `${renderTop.toFixed(1)}px`
-        jumper.style.width = `${renderW.toFixed(1)}px`
-        jumper.style.height = `${renderH.toFixed(1)}px`
+        jumper.style.width = `${charW.toFixed(1)}px`
+        jumper.style.height = `${charH.toFixed(1)}px`
         jumper.style.zIndex = '40'
 
         if (ledge) {
@@ -348,9 +340,9 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
             locState === 'outside' &&
             (phase === 'still' || phase === 'land' || phase === 'crouch')
           ledge.style.opacity = showLedge ? '1' : '0'
-          ledge.style.left = `${(worldX + renderW * 0.22).toFixed(1)}px`
-          ledge.style.top = `${(renderTop + renderH - 8).toFixed(1)}px`
-          ledge.style.width = `${(renderW * 0.56).toFixed(1)}px`
+          ledge.style.left = `${(worldX + charW * 0.22).toFixed(1)}px`
+          ledge.style.top = `${(renderTop + charH - 8).toFixed(1)}px`
+          ledge.style.width = `${(charW * 0.56).toFixed(1)}px`
         }
       }
 
@@ -373,28 +365,23 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
 
   return (
     <div className="character-box">
-      <div className="character-box__hud">
-        <span className="mono-tag">
-          {departed ? 'CLIMBED OUT' : 'AVATAR // 2D'}
-        </span>
-        <button
-          type="button"
-          className="pill-btn pill-btn--compact"
-          onClick={() => setLockedInBox((prev) => !prev)}
-          aria-label={
-            lockedInBox
-              ? 'Let character climb out and jump on scroll'
-              : 'Lock character inside hero box'
-          }
-        >
-          {lockedInBox ? (
-            <Eye size={12} aria-hidden="true" />
-          ) : (
-            <EyeOff size={12} aria-hidden="true" />
-          )}
-          <span>{lockedInBox ? 'UNLOCK' : 'LOCK'}</span>
-        </button>
-      </div>
+      <button
+        type="button"
+        className="pill-btn pill-btn--compact character-box__lock"
+        onClick={() => setLockedInBox((prev) => !prev)}
+        aria-label={
+          lockedInBox
+            ? 'Let character climb out and jump on scroll'
+            : 'Lock character inside hero box'
+        }
+      >
+        {lockedInBox ? (
+          <Eye size={12} aria-hidden="true" />
+        ) : (
+          <EyeOff size={12} aria-hidden="true" />
+        )}
+        <span>{lockedInBox ? 'UNLOCK' : 'LOCK'}</span>
+      </button>
 
       <div ref={slotRef} className="character-slot">
         {departed && (
