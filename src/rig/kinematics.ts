@@ -29,8 +29,8 @@ export interface RigPose {
 
 export const RIG_ORIGINS = {
   // Coordinates in original 864x1152 space relative to hipCenter (432, 650)
-  torso: { x: -127, y: -372, w: 260, h: 380 },
-  pelvis: { x: -110, y: -14, w: 220, h: 105 },
+  torso: { x: -132, y: -372, w: 270, h: 390 },
+  pelvis: { x: -110, y: -4, w: 220, h: 96 },
   neck: { x: 0, y: -358 },
   headSmile: { ax: 110, ay: 210, w: 220, h: 235 },
   headHappy: { ax: 110, ay: 202, w: 220, h: 235 },
@@ -48,10 +48,10 @@ export const RIG_ORIGINS = {
   armLowerL: { ax: 37, ay: 28, w: 74, h: 285, len: 132 },
   armLowerR: { ax: 37, ay: 28, w: 74, h: 285, len: 132 },
 
-  lHip: { x: -58, y: 8 },
-  rHip: { x: 58, y: 8 },
-  thighL: { ax: 54, ay: 16, w: 112, h: 226, len: 187 },
-  thighR: { ax: 58, ay: 16, w: 112, h: 226, len: 187 },
+  lHip: { x: -58, y: 12 },
+  rHip: { x: 58, y: 12 },
+  thighL: { ax: 54, ay: 14, w: 112, h: 226, len: 187 },
+  thighR: { ax: 58, ay: 14, w: 112, h: 226, len: 187 },
   shinL: { ax: 54, ay: 25, w: 105, h: 190, len: 158 },
   shinR: { ax: 50, ay: 25, w: 105, h: 190, len: 158 },
   shoeL: { ax: 106, ay: 10, w: 155, h: 116 },

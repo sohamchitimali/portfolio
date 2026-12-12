@@ -180,10 +180,10 @@ export function CharacterCanvas({
         }
       }
 
-      // Generous headroom (~520px above hip, ~490px below hip) so raised hand never clips
-      const rigScale = Math.min(cssW / 760, cssH / 1060)
+      // Generous headroom (~680px above hip, ~510px below hip) so hair and waving hand never clip
+      const rigScale = Math.min(cssW / 660, cssH / 1200)
       const originX = cssW / 2
-      const originY = cssH * 0.54
+      const originY = cssH * 0.57
       const inkColor = getComputedStyle(canvas).color || '#f4f4f5'
 
       ctx.save()
