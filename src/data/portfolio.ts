@@ -33,7 +33,7 @@ export interface AchievementItem {
 }
 
 export const RESUME_PDF_URL =
-  'https://github.com/sohamchitimali/sohamchitimali/releases/latest/download/resume.pdf'
+  'https://github.com/sohamchitimali/sohamchitimali/releases/latest/download/Soham_Chitimali_Resume.pdf'
 
 export const PROFILE = {
   name: 'Soham Chitimali',
