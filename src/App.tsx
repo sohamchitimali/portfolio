@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, FileDown, Github, Mail } from 'lucide-react'
 import { CharacterStage } from './components/CharacterStage'
+import { EntrySplash } from './components/EntrySplash'
 import { ProjectDialog } from './components/ProjectDialog'
 import { ThemeToggle } from './components/ThemeToggle'
 import { TopoBackground } from './components/TopoBackground'
@@ -44,6 +45,8 @@ export default function App() {
 
   return (
     <>
+      <EntrySplash />
+      <div className="entry-spacer" aria-hidden="true" />
       <TopoBackground />
 
       <header className="site-header">

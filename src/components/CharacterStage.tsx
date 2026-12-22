@@ -120,6 +120,7 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
       }
 
       const sy = window.scrollY
+      const relSy = sy - vh
 
       if (locState === 'inside') {
         worldX = homeX
@@ -129,7 +130,7 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
         airborneRef.current = false
         setDeparted(false)
 
-        if (sy > 55) {
+        if (relSy > 55) {
           // Smoothly lower waving arm & prepare crouch BEFORE jumping out
           locState = 'lower-wave'
           phase = 'crouch'
@@ -145,7 +146,7 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
         poseRef.current = 'lower-wave'
         phaseProgressRef.current = p
 
-        if (sy <= 30) {
+        if (relSy <= 30) {
           // Scrolled right back to top before jumping out -> smoothly raise arm back
           startTransition('raise-wave', 'still', homeX, homeY, now)
           poseRef.current = 'raise-wave'
@@ -291,7 +292,7 @@ export function CharacterStage({ activeSection }: CharacterStageProps) {
           airborneRef.current = false
           worldX = sideX
 
-          if (sy <= 55) {
+          if (relSy <= 55) {
             startTransition('climbing-in', 'crouch', homeX, homeY, now)
           } else if (screenY < 84) {
             const nextY = clamp(
