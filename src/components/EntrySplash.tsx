@@ -66,12 +66,12 @@ const LEFT_EYE: EyeAperture = {
   clipId: 'entry-real-eye-clip-l',
   scleraGradId: 'entry-real-sclera-l',
   lidGradId: 'entry-real-lid-l',
-  scleraTop: '#b9ac95',
-  scleraMid: '#dcd1bc',
-  scleraBot: '#e3d8c3',
-  lidShadow: '#73492d',
-  lidMid: '#8d5c3b',
-  lidLight: '#976340',
+  scleraTop: '#d7cec9',
+  scleraMid: '#f3ede9',
+  scleraBot: '#f8f2ee',
+  lidShadow: '#9e623e',
+  lidMid: '#c07d53',
+  lidLight: '#cb875b',
 }
 
 const RIGHT_EYE: EyeAperture = {
@@ -86,12 +86,12 @@ const RIGHT_EYE: EyeAperture = {
   clipId: 'entry-real-eye-clip-r',
   scleraGradId: 'entry-real-sclera-r',
   lidGradId: 'entry-real-lid-r',
-  scleraTop: '#c4b69f',
-  scleraMid: '#e6dbc5',
-  scleraBot: '#ece2cd',
-  lidShadow: '#7f5232',
-  lidMid: '#96633e',
-  lidLight: '#b07b4c',
+  scleraTop: '#dcd3cd',
+  scleraMid: '#f7f1ed',
+  scleraBot: '#fcf8f5',
+  lidShadow: '#a66642',
+  lidMid: '#c67f57',
+  lidLight: '#e4a46d',
 }
 
 const STAR_COLORS = ['#ffffff', '#f4f4ff', '#e8eeff', '#fff3d6', '#d8e2ff']
