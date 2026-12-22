@@ -1,6 +1,12 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { PROFILE } from '../data/portfolio'
+import {
+  ENTRY_LEFT_EYE,
+  ENTRY_RIGHT_EYE,
+  EntryGhibliHead,
+  computeBlinkPaths,
+} from './EntryGhibliHead'
 
 interface Star {
   x: number
@@ -31,27 +37,12 @@ interface TrailSpark {
 
 const STAR_COLORS = ['#ffffff', '#f4f4ff', '#e8eeff', '#fff3d6', '#d8e2ff']
 
-const LEFT_EYE = { cx: 253.5, cy: 389, rx: 39.5, ryTop: 31, ryBot: 29 }
-const RIGHT_EYE = { cx: 447.5, cy: 389, rx: 39.5, ryTop: 31, ryBot: 29 }
-
-// Default resting gaze looks upward toward the title (YouTube model-release thumbnail vibe)
+// Default resting gaze looks upward toward the title
 const REST_GAZE_X = 0
 const REST_GAZE_Y = -9.5
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v))
-}
-
-function eyeSocketPath(e: typeof LEFT_EYE): string {
-  const { cx, cy, rx, ryTop, ryBot } = e
-  return [
-    `M ${(cx - rx).toFixed(1)} ${cy.toFixed(1)}`,
-    `C ${(cx - rx).toFixed(1)} ${(cy - ryTop * 0.95).toFixed(1)} ${(cx - rx * 0.5).toFixed(1)} ${(cy - ryTop).toFixed(1)} ${cx.toFixed(1)} ${(cy - ryTop).toFixed(1)}`,
-    `C ${(cx + rx * 0.5).toFixed(1)} ${(cy - ryTop).toFixed(1)} ${(cx + rx).toFixed(1)} ${(cy - ryTop * 0.95).toFixed(1)} ${(cx + rx).toFixed(1)} ${cy.toFixed(1)}`,
-    `C ${(cx + rx).toFixed(1)} ${(cy + ryBot * 0.92).toFixed(1)} ${(cx + rx * 0.5).toFixed(1)} ${(cy + ryBot).toFixed(1)} ${cx.toFixed(1)} ${(cy + ryBot).toFixed(1)}`,
-    `C ${(cx - rx * 0.5).toFixed(1)} ${(cy + ryBot).toFixed(1)} ${(cx - rx).toFixed(1)} ${(cy + ryBot * 0.92).toFixed(1)} ${(cx - rx).toFixed(1)} ${cy.toFixed(1)}`,
-    'Z',
-  ].join(' ')
 }
 
 function drawFourPointStar(
@@ -84,13 +75,6 @@ function drawFourPointStar(
 }
 
 export function EntrySplash() {
-  const uid = useId().replace(/:/g, '')
-  const leftClipId = `entry-eye-l-${uid}`
-  const rightClipId = `entry-eye-r-${uid}`
-  const irisGradId = `entry-iris-${uid}`
-  const scleraGradId = `entry-sclera-${uid}`
-  const haloGradId = `entry-halo-${uid}`
-
   const overlayRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const faceSvgRef = useRef<SVGSVGElement | null>(null)
@@ -98,9 +82,14 @@ export function EntrySplash() {
 
   const leftIrisRef = useRef<SVGGElement | null>(null)
   const rightIrisRef = useRef<SVGGElement | null>(null)
-  const leftLidRef = useRef<SVGGElement | null>(null)
-  const rightLidRef = useRef<SVGGElement | null>(null)
-  const hintRef = useRef<HTMLButtonElement | null>(null)
+  const leftUpperLidRef = useRef<SVGPathElement | null>(null)
+  const leftLashRef = useRef<SVGPathElement | null>(null)
+  const leftLowerLidRef = useRef<SVGPathElement | null>(null)
+  const rightUpperLidRef = useRef<SVGPathElement | null>(null)
+  const rightLashRef = useRef<SVGPathElement | null>(null)
+  const rightLowerLidRef = useRef<SVGPathElement | null>(null)
+  const leftCreaseRef = useRef<SVGPathElement | null>(null)
+  const rightCreaseRef = useRef<SVGPathElement | null>(null)
 
   const [dismissed, setDismissed] = useState(false)
 
@@ -156,7 +145,6 @@ export function EntrySplash() {
     resize()
     window.addEventListener('resize', resize)
 
-    // Pointer & gaze state
     let pointerActive = false
     let pointerX = width * 0.5
     let pointerY = height * 0.22
@@ -226,14 +214,43 @@ export function EntrySplash() {
     window.addEventListener('pointermove', onPointerMove, { passive: true })
     document.addEventListener('pointerleave', onPointerLeave)
 
-    // Blink scheduler
-    let nextBlinkAt = performance.now() + 2200
+    // Natural asymmetric blink curve: snappy close (68ms) -> short hold (28ms) -> smooth ease-out open (124ms)
+    let nextBlinkAt = performance.now() + 2100
     let blinkStartAt = -1
     let doubleBlinkPending = false
-    const BLINK_DURATION = 165
+    const BLINK_CLOSE_MS = 68
+    const BLINK_HOLD_MS = 28
+    const BLINK_OPEN_MS = 124
+    const BLINK_TOTAL_MS = BLINK_CLOSE_MS + BLINK_HOLD_MS + BLINK_OPEN_MS
 
     let lastTime = performance.now()
     let rafId = 0
+
+    const applyBlink = (
+      eye: typeof ENTRY_LEFT_EYE,
+      b: number,
+      upperLid: SVGPathElement | null,
+      lash: SVGPathElement | null,
+      lowerLid: SVGPathElement | null,
+      crease: SVGPathElement | null,
+    ) => {
+      const { topLidFill, lashLine, lowerLidFill } = computeBlinkPaths(eye, b)
+      if (upperLid) {
+        upperLid.setAttribute('d', topLidFill)
+        upperLid.setAttribute('opacity', b > 0.01 ? '1' : '0')
+      }
+      if (lowerLid) {
+        lowerLid.setAttribute('d', lowerLidFill)
+        lowerLid.setAttribute('opacity', b > 0.01 ? '1' : '0')
+      }
+      if (lash) {
+        lash.setAttribute('d', lashLine)
+        lash.setAttribute('stroke-width', (7.4 - b * 2.2).toFixed(2))
+      }
+      if (crease) {
+        crease.setAttribute('opacity', (0.48 - b * 0.28).toFixed(2))
+      }
+    }
 
     const frame = (now: number) => {
       rafId = requestAnimationFrame(frame)
@@ -242,7 +259,7 @@ export function EntrySplash() {
 
       if (!lastScrollActive) return
 
-      // --- 1. Draw glittery interactive starfield ---
+      // --- 1. Glittery interactive starfield ---
       ctx.clearRect(0, 0, width, height)
 
       const normPX = (pointerX / Math.max(1, width) - 0.5) * 2
@@ -252,7 +269,6 @@ export function EntrySplash() {
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i]
         if (!reducedMotion) {
-          // Gentle ambient drift
           s.oy -= s.depth * 3.5 * dt
           if (s.oy < -12) {
             s.oy = height + 12
@@ -261,11 +277,9 @@ export function EntrySplash() {
             s.y = s.oy
           }
 
-          // Pointer parallax target
           const targetX = s.ox - normPX * s.depth * 22
           const targetY = s.oy - normPY * s.depth * 14
 
-          // Interactive cursor repel + sparkle boost
           const dx = s.x - pointerX
           const dy = s.y - pointerY
           const distSq = dx * dx + dy * dy
@@ -317,7 +331,6 @@ export function EntrySplash() {
         }
       }
 
-      // Cursor glitter trail
       if (!reducedMotion && sparks.length > 0) {
         for (let i = sparks.length - 1; i >= 0; i--) {
           const sp = sparks[i]
@@ -343,7 +356,36 @@ export function EntrySplash() {
       }
       ctx.globalAlpha = 1
 
-      // --- 2. Eye gaze tracking toward mouse (or upward to title at rest) ---
+      // --- 2. Natural blinking curve ---
+      let blinkAmount = 0
+      if (!reducedMotion) {
+        if (blinkStartAt < 0 && now >= nextBlinkAt) {
+          blinkStartAt = now
+        }
+        if (blinkStartAt >= 0) {
+          const elapsed = now - blinkStartAt
+          if (elapsed >= BLINK_TOTAL_MS) {
+            blinkStartAt = -1
+            if (doubleBlinkPending) {
+              doubleBlinkPending = false
+              nextBlinkAt = now + 145
+            } else {
+              doubleBlinkPending = Math.random() < 0.22
+              nextBlinkAt = now + 2900 + Math.random() * 2600
+            }
+          } else if (elapsed < BLINK_CLOSE_MS) {
+            const p = elapsed / BLINK_CLOSE_MS
+            blinkAmount = p * p
+          } else if (elapsed < BLINK_CLOSE_MS + BLINK_HOLD_MS) {
+            blinkAmount = 1
+          } else {
+            const p = (elapsed - BLINK_CLOSE_MS - BLINK_HOLD_MS) / BLINK_OPEN_MS
+            blinkAmount = Math.pow(1 - p, 2.2)
+          }
+        }
+      }
+
+      // --- 3. Smooth damped eye gaze tracking (with subtle iris tuck on blink) ---
       let targetGazeX = REST_GAZE_X
       let targetGazeY = REST_GAZE_Y
       let targetHeadTx = 0
@@ -352,23 +394,22 @@ export function EntrySplash() {
 
       if (pointerActive && faceSvgRef.current) {
         const rect = faceSvgRef.current.getBoundingClientRect()
-        // Midpoint of both eyes on screen in SVG viewBox (66, 8, 528, 478)
-        const eyesScreenX = rect.left + ((350 - 66) / 528) * rect.width
-        const eyesScreenY = rect.top + ((389 - 8) / 478) * rect.height
+        // SVG viewBox is "64 26 572 446"; eye midpoint is (350, 389)
+        const eyesScreenX = rect.left + ((350 - 64) / 572) * rect.width
+        const eyesScreenY = rect.top + ((389 - 26) / 446) * rect.height
         const dx = pointerX - eyesScreenX
         const dy = pointerY - eyesScreenY
         const dist = Math.hypot(dx, dy)
         const norm = Math.min(1, dist / Math.max(220, width * 0.34))
         const ang = Math.atan2(dy, dx)
 
-        targetGazeX = Math.cos(ang) * norm * 13.5
-        targetGazeY = Math.sin(ang) * norm * 11.5
+        targetGazeX = Math.cos(ang) * norm * 14
+        targetGazeY = Math.sin(ang) * norm * 11
 
-        targetHeadTx = normPX * 8
-        targetHeadTy = normPY * 4
-        targetHeadRot = normPX * 1.15
+        targetHeadTx = normPX * 7.5
+        targetHeadTy = normPY * 3.5
+        targetHeadRot = normPX * 1.1
       } else if (!reducedMotion) {
-        // Gentle living breathing micro-shift while gazing upward
         targetGazeX = Math.sin(t * 0.55) * 1.8
         targetGazeY = REST_GAZE_Y + Math.cos(t * 0.7) * 0.8
         targetHeadTy = Math.sin(t * 1.15) * 2.2
@@ -381,7 +422,8 @@ export function EntrySplash() {
       headTy += (targetHeadTy - headTy) * (1 - Math.exp(-dt * 5))
       headRot += (targetHeadRot - headRot) * (1 - Math.exp(-dt * 5))
 
-      const eyeTransform = `translate(${gazeX.toFixed(2)}, ${gazeY.toFixed(2)})`
+      const irisTuckY = blinkAmount * 3.2
+      const eyeTransform = `translate(${gazeX.toFixed(2)}, ${(gazeY + irisTuckY).toFixed(2)})`
       leftIrisRef.current?.setAttribute('transform', eyeTransform)
       rightIrisRef.current?.setAttribute('transform', eyeTransform)
 
@@ -390,53 +432,22 @@ export function EntrySplash() {
         `translate(${headTx.toFixed(2)}, ${(headTy + scrollProgress * 26).toFixed(2)}) rotate(${headRot.toFixed(2)} 350 420)`,
       )
 
-      // --- 3. Alive blinking animation ---
-      let blinkAmount = 0
-      if (!reducedMotion) {
-        if (blinkStartAt < 0 && now >= nextBlinkAt) {
-          blinkStartAt = now
-        }
-        if (blinkStartAt >= 0) {
-          const elapsed = now - blinkStartAt
-          if (elapsed >= BLINK_DURATION) {
-            blinkStartAt = -1
-            if (doubleBlinkPending) {
-              doubleBlinkPending = false
-              nextBlinkAt = now + 150
-            } else {
-              const willDouble = Math.random() < 0.22
-              doubleBlinkPending = willDouble
-              nextBlinkAt = now + 2800 + Math.random() * 2600
-            }
-          } else {
-            const p = elapsed / BLINK_DURATION
-            // Smooth close -> brief shut -> smooth open
-            blinkAmount = p < 0.42 ? Math.sin((p / 0.42) * (Math.PI / 2)) : p > 0.56 ? Math.cos(((p - 0.56) / 0.44) * (Math.PI / 2)) : 1
-          }
-        }
-      }
-
-      const lidScaleY = clamp(blinkAmount, 0, 1)
-      const lidVisible = lidScaleY > 0.02
-      for (const [lidRef, eye] of [
-        [leftLidRef, LEFT_EYE],
-        [rightLidRef, RIGHT_EYE],
-      ] as const) {
-        const g = lidRef.current
-        if (!g) continue
-        g.setAttribute('opacity', lidVisible ? '1' : '0')
-        const topY = eye.cy - eye.ryTop - 4
-        const fullH = eye.ryTop + eye.ryBot + 10
-        g.setAttribute(
-          'transform',
-          `translate(0, ${topY}) scale(1, ${lidScaleY.toFixed(3)}) translate(0, ${-topY})`,
-        )
-        const rect = g.querySelector('rect')
-        if (rect) {
-          rect.setAttribute('y', String(topY))
-          rect.setAttribute('height', String(fullH))
-        }
-      }
+      applyBlink(
+        ENTRY_LEFT_EYE,
+        blinkAmount,
+        leftUpperLidRef.current,
+        leftLashRef.current,
+        leftLowerLidRef.current,
+        leftCreaseRef.current,
+      )
+      applyBlink(
+        ENTRY_RIGHT_EYE,
+        blinkAmount,
+        rightUpperLidRef.current,
+        rightLashRef.current,
+        rightLowerLidRef.current,
+        rightCreaseRef.current,
+      )
     }
 
     rafId = requestAnimationFrame(frame)
@@ -473,7 +484,6 @@ export function EntrySplash() {
           </p>
 
           <button
-            ref={hintRef}
             type="button"
             className="entry-splash__enter"
             onClick={handleEnter}
@@ -485,172 +495,22 @@ export function EntrySplash() {
         </div>
 
         <div className="entry-splash__character" aria-hidden="true">
-          <svg
-            ref={faceSvgRef}
-            className="entry-splash__face-svg"
-            viewBox="66 8 528 478"
-            preserveAspectRatio="xMidYMax meet"
-          >
-            <defs>
-              <clipPath id={leftClipId}>
-                <path d={eyeSocketPath(LEFT_EYE)} />
-              </clipPath>
-              <clipPath id={rightClipId}>
-                <path d={eyeSocketPath(RIGHT_EYE)} />
-              </clipPath>
-
-              <radialGradient id={irisGradId} cx="50%" cy="62%" r="54%">
-                <stop offset="0%" stopColor="#d9893d" />
-                <stop offset="48%" stopColor="#8c4b22" />
-                <stop offset="86%" stopColor="#3c1e10" />
-                <stop offset="100%" stopColor="#1b0c06" />
-              </radialGradient>
-
-              <linearGradient id={scleraGradId} x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="#cfb5a6" />
-                <stop offset="28%" stopColor="#f6eee7" />
-                <stop offset="100%" stopColor="#fffaf5" />
-              </linearGradient>
-
-              <radialGradient id={haloGradId} cx="50%" cy="62%" r="52%">
-                <stop offset="0%" stopColor="rgba(196, 210, 255, 0.22)" />
-                <stop offset="48%" stopColor="rgba(130, 152, 230, 0.08)" />
-                <stop offset="100%" stopColor="rgba(12, 14, 26, 0)" />
-              </radialGradient>
-            </defs>
-
-            {/* Subtle celestial rim glow behind hair silhouette */}
-            <ellipse cx="342" cy="285" rx="285" ry="225" fill={`url(#${haloGradId})`} />
-
-            <g ref={headLayerRef}>
-              {/* Layer 1: Left Eye socket (sclera + mouse-tracking iris + blinking lid) */}
-              <g clipPath={`url(#${leftClipId})`}>
-                <rect
-                  x={LEFT_EYE.cx - 46}
-                  y={LEFT_EYE.cy - 38}
-                  width="92"
-                  height="78"
-                  fill={`url(#${scleraGradId})`}
-                />
-                <g ref={leftIrisRef} transform={`translate(${REST_GAZE_X}, ${REST_GAZE_Y})`}>
-                  <ellipse
-                    cx={LEFT_EYE.cx}
-                    cy={LEFT_EYE.cy + 1}
-                    rx="23.5"
-                    ry="25"
-                    fill={`url(#${irisGradId})`}
-                  />
-                  <ellipse
-                    cx={LEFT_EYE.cx}
-                    cy={LEFT_EYE.cy + 0.5}
-                    rx="11.5"
-                    ry="13"
-                    fill="#140905"
-                  />
-                  {/* Starlight catchlights */}
-                  <ellipse
-                    cx={LEFT_EYE.cx - 8}
-                    cy={LEFT_EYE.cy - 9}
-                    rx="6.2"
-                    ry="5.2"
-                    fill="#ffffff"
-                    opacity="0.96"
-                  />
-                  <circle
-                    cx={LEFT_EYE.cx + 8.5}
-                    cy={LEFT_EYE.cy + 9}
-                    r="2.8"
-                    fill="#fff1cf"
-                    opacity="0.88"
-                  />
-                </g>
-                {/* Eyelid blink */}
-                <g ref={leftLidRef} opacity="0">
-                  <rect
-                    x={LEFT_EYE.cx - 48}
-                    y={LEFT_EYE.cy - 35}
-                    width="96"
-                    height="70"
-                    fill="#c89264"
-                  />
-                  <path
-                    d={`M ${LEFT_EYE.cx - 40} ${LEFT_EYE.cy + 30} Q ${LEFT_EYE.cx} ${LEFT_EYE.cy + 37} ${LEFT_EYE.cx + 40} ${LEFT_EYE.cy + 30}`}
-                    fill="none"
-                    stroke="#1b110c"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                  />
-                </g>
-              </g>
-
-              {/* Layer 1: Right Eye socket */}
-              <g clipPath={`url(#${rightClipId})`}>
-                <rect
-                  x={RIGHT_EYE.cx - 46}
-                  y={RIGHT_EYE.cy - 38}
-                  width="92"
-                  height="78"
-                  fill={`url(#${scleraGradId})`}
-                />
-                <g ref={rightIrisRef} transform={`translate(${REST_GAZE_X}, ${REST_GAZE_Y})`}>
-                  <ellipse
-                    cx={RIGHT_EYE.cx}
-                    cy={RIGHT_EYE.cy + 1}
-                    rx="23.5"
-                    ry="25"
-                    fill={`url(#${irisGradId})`}
-                  />
-                  <ellipse
-                    cx={RIGHT_EYE.cx}
-                    cy={RIGHT_EYE.cy + 0.5}
-                    rx="11.5"
-                    ry="13"
-                    fill="#140905"
-                  />
-                  <ellipse
-                    cx={RIGHT_EYE.cx - 8}
-                    cy={RIGHT_EYE.cy - 9}
-                    rx="6.2"
-                    ry="5.2"
-                    fill="#ffffff"
-                    opacity="0.96"
-                  />
-                  <circle
-                    cx={RIGHT_EYE.cx + 8.5}
-                    cy={RIGHT_EYE.cy + 9}
-                    r="2.8"
-                    fill="#fff1cf"
-                    opacity="0.88"
-                  />
-                </g>
-                <g ref={rightLidRef} opacity="0">
-                  <rect
-                    x={RIGHT_EYE.cx - 48}
-                    y={RIGHT_EYE.cy - 35}
-                    width="96"
-                    height="70"
-                    fill="#c89264"
-                  />
-                  <path
-                    d={`M ${RIGHT_EYE.cx - 40} ${RIGHT_EYE.cy + 30} Q ${RIGHT_EYE.cx} ${RIGHT_EYE.cy + 37} ${RIGHT_EYE.cx + 40} ${RIGHT_EYE.cy + 30}`}
-                    fill="none"
-                    stroke="#1b110c"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                  />
-                </g>
-              </g>
-
-              {/* Layer 2: Authentic Ghibli head & black glasses cutout ON TOP of moving eyes */}
-              <image
-                href="/rig/head-entry-cutout.webp"
-                x="0"
-                y="0"
-                width="660"
-                height="705"
-              />
-            </g>
-          </svg>
+          <EntryGhibliHead
+            svgRef={faceSvgRef}
+            headLayerRef={headLayerRef}
+            leftIrisRef={leftIrisRef}
+            rightIrisRef={rightIrisRef}
+            leftUpperLidRef={leftUpperLidRef}
+            leftLashRef={leftLashRef}
+            leftLowerLidRef={leftLowerLidRef}
+            rightUpperLidRef={rightUpperLidRef}
+            rightLashRef={rightLashRef}
+            rightLowerLidRef={rightLowerLidRef}
+            leftCreaseRef={leftCreaseRef}
+            rightCreaseRef={rightCreaseRef}
+            restGazeX={REST_GAZE_X}
+            restGazeY={REST_GAZE_Y}
+          />
         </div>
       </div>
     </div>
