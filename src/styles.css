@@ -214,8 +214,8 @@ body {
 }
 
 .entry-splash__character {
-  width: min(94vw, 760px);
-  max-height: 59dvh;
+  width: min(94vw, 710px);
+  max-height: 62dvh;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -226,7 +226,7 @@ body {
 .entry-splash__face-svg {
   width: 100%;
   height: auto;
-  max-height: 59dvh;
+  max-height: 62dvh;
   display: block;
   overflow: visible;
   filter: drop-shadow(0 -12px 42px rgba(164, 184, 255, 0.16));
