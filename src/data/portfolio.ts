@@ -37,6 +37,7 @@ export const RESUME_PDF_URL =
 
 export const PROFILE = {
   name: 'Soham Chitimali',
+  hiName: 'सोहम चितिमाली',
   jpName: 'ソハム・チティマリ',
   role: 'Full-Stack & AI Engineer · Systems',
   location: 'Hyderabad, India',

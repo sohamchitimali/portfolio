@@ -1,33 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { PROFILE } from '../data/portfolio'
-
-interface Star {
-  x: number
-  y: number
-  ox: number
-  oy: number
-  vx: number
-  vy: number
-  size: number
-  depth: number
-  alpha: number
-  twinkleSpeed: number
-  twinklePhase: number
-  sparkle: boolean
-  color: string
-}
-
-interface TrailSpark {
-  x: number
-  y: number
-  vx: number
-  vy: number
-  life: number
-  maxLife: number
-  size: number
-  color: string
-}
+import {
+  buildRealisticStars,
+  buildSkyBackdrop,
+  drawOpticalSparkle,
+  drawRealisticStar,
+  drawShootingStar,
+  spawnShootingStar,
+  type ShootingStar,
+  type SkyStar,
+  type TrailSpark,
+} from '../utils/nightSkyCanvas'
 
 interface EyeAperture {
   cx: number
@@ -52,8 +36,8 @@ interface EyeAperture {
 const HEAD_W = 710
 const HEAD_H = 512
 
-// Oversized eye socket backing layers tucked completely BEHIND the real punched-out lashes
-// in /rig/entry-head-real.webp (710×512) so there are ZERO seams or gaps during gaze or blink!
+// Oversized eye socket backing layers tucked completely BEHIND the punched-out lashes
+// in /rig/entry-head-real.webp so there are ZERO seams or gaps during gaze or blink.
 const LEFT_EYE: EyeAperture = {
   cx: 253.0,
   cy: 396.5,
@@ -94,11 +78,9 @@ const RIGHT_EYE: EyeAperture = {
   lidLight: '#e4a46d',
 }
 
-const STAR_COLORS = ['#ffffff', '#f4f4ff', '#e8eeff', '#fff3d6', '#d8e2ff']
-
-// Default resting gaze looks upward toward the title
+// Default resting gaze clearly looks UP toward Soham Chitimali
 const REST_GAZE_X = 0
-const REST_GAZE_Y = -6.5
+const REST_GAZE_Y = -9.5
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v))
@@ -116,7 +98,7 @@ function buildEyeClipPath(eye: EyeAperture): string {
   ].join(' ')
 }
 
-// Natural organic Ghibli blink sweep: upper lid descends 80%, lower lid rises 20%
+// Organic Ghibli blink sweep: upper lid descends 80%, lower lid rises 20%
 function computeBlinkPaths(eye: EyeAperture, b: number) {
   const { cx, cy, rx, ryTop, ryBot } = eye
   const padX = rx + 12
@@ -128,7 +110,6 @@ function computeBlinkPaths(eye: EyeAperture, b: number) {
 
   const topEdgeStartY = cy - ryTop * 0.92
   const upperY = topEdgeStartY + (closedMidY - topEdgeStartY) * Math.min(1, b * 1.02)
-  // Calm downward-curved Ghibli closed eyelid at b=1
   const upperCurveCtrlY = upperY - (1 - b * 1.38) * (ryTop * 0.42)
 
   const topLidFill = [
@@ -154,35 +135,6 @@ function computeBlinkPaths(eye: EyeAperture, b: number) {
   ].join(' ')
 
   return { topLidFill, lashLine, lowerLidFill }
-}
-
-function drawFourPointStar(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  r: number,
-  alpha: number,
-  color: string,
-  rot: number,
-) {
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.rotate(rot)
-  ctx.globalAlpha = alpha
-  ctx.fillStyle = color
-  ctx.beginPath()
-  const inner = r * 0.22
-  for (let i = 0; i < 8; i++) {
-    const rad = i % 2 === 0 ? r : inner
-    const ang = (i * Math.PI) / 4
-    const px = Math.cos(ang) * rad
-    const py = Math.sin(ang) * rad
-    if (i === 0) ctx.moveTo(px, py)
-    else ctx.lineTo(px, py)
-  }
-  ctx.closePath()
-  ctx.fill()
-  ctx.restore()
 }
 
 export function EntrySplash() {
@@ -212,33 +164,10 @@ export function EntrySplash() {
     let height = window.innerHeight
     let dpr = Math.min(window.devicePixelRatio || 1, 2)
 
-    const buildStars = (): Star[] => {
-      const count = Math.min(240, Math.max(110, Math.floor((width * height) / 6200)))
-      return Array.from({ length: count }, () => {
-        const depth = 0.25 + Math.random() * 0.75
-        const ox = Math.random() * width
-        const oy = Math.random() * height
-        const sparkle = Math.random() < 0.22
-        return {
-          x: ox,
-          y: oy,
-          ox,
-          oy,
-          vx: 0,
-          vy: 0,
-          size: sparkle ? 3.2 + Math.random() * 3.8 : 0.7 + depth * 1.9,
-          depth,
-          alpha: 0.25 + Math.random() * 0.65,
-          twinkleSpeed: 0.8 + Math.random() * 2.2,
-          twinklePhase: Math.random() * Math.PI * 2,
-          sparkle,
-          color: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)],
-        }
-      })
-    }
-
-    let stars: Star[] = []
-    let sparks: TrailSpark[] = []
+    let skyBackdrop: HTMLCanvasElement = buildSkyBackdrop(width, height)
+    let stars: SkyStar[] = buildRealisticStars(width, height)
+    const meteors: ShootingStar[] = []
+    const sparks: TrailSpark[] = []
 
     const resize = () => {
       width = window.innerWidth
@@ -249,22 +178,23 @@ export function EntrySplash() {
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      stars = buildStars()
+      skyBackdrop = buildSkyBackdrop(width, height)
+      stars = buildRealisticStars(width, height)
     }
     resize()
     window.addEventListener('resize', resize)
 
-    let pointerActive = false
+    // Gaze stays cleanly looking UP on load until real cursor travel occurs
+    let mouseEngaged = false
+    let originX: number | null = null
+    let originY: number | null = null
     let pointerX = width * 0.5
-    let pointerY = height * 0.22
-    let lastSparkX = pointerX
-    let lastSparkY = pointerY
+    let pointerY = height * 0.2
+    let lastGlintX = pointerX
+    let lastGlintY = pointerY
 
     let gazeX = REST_GAZE_X
     let gazeY = REST_GAZE_Y
-    let headTx = 0
-    let headTy = 0
-    let headRot = 0
 
     let scrollProgress = 0
     let lastScrollActive = true
@@ -291,25 +221,47 @@ export function EntrySplash() {
     window.addEventListener('scroll', updateScroll, { passive: true })
 
     const onPointerMove = (e: PointerEvent) => {
-      pointerActive = true
+      if (e.clientX === 0 && e.clientY === 0 && originX === null) return
+
+      if (originX === null || originY === null) {
+        originX = e.clientX
+        originY = e.clientY
+      }
       pointerX = e.clientX
       pointerY = e.clientY
 
+      // Engage eye tracking once cursor genuinely travels >= 6px after load
+      if (!mouseEngaged) {
+        if (Math.hypot(pointerX - originX, pointerY - originY) >= 6) {
+          mouseEngaged = true
+          lastGlintX = pointerX
+          lastGlintY = pointerY
+        }
+        return
+      }
+
+      // Luminous multi-particle sparkly stardust cursor trail (without shifting background stars!)
       if (!reducedMotion && lastScrollActive) {
-        const dist = Math.hypot(pointerX - lastSparkX, pointerY - lastSparkY)
-        if (dist > 14 && sparks.length < 70) {
-          lastSparkX = pointerX
-          lastSparkY = pointerY
-          for (let i = 0; i < 2; i++) {
+        const dist = Math.hypot(pointerX - lastGlintX, pointerY - lastGlintY)
+        if (dist > 10 && sparks.length < 75) {
+          lastGlintX = pointerX
+          lastGlintY = pointerY
+          const count = dist > 26 ? 3 : 2
+          for (let i = 0; i < count; i++) {
+            const diamond = Math.random() < 0.65
+            const sparkPalette = ['#ffffff', '#dcebff', '#fff2cf', '#e8eeff']
             sparks.push({
               x: pointerX + (Math.random() - 0.5) * 14,
               y: pointerY + (Math.random() - 0.5) * 14,
-              vx: (Math.random() - 0.5) * 0.9,
-              vy: (Math.random() - 0.5) * 0.9 - 0.25,
+              vx: (Math.random() - 0.5) * 26,
+              vy: (Math.random() - 0.5) * 26 - 14,
               life: 0,
-              maxLife: 0.45 + Math.random() * 0.45,
-              size: 1.8 + Math.random() * 4.2,
-              color: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)],
+              maxLife: 0.55 + Math.random() * 0.45,
+              size: diamond ? 2.6 + Math.random() * 3.8 : 0.9 + Math.random() * 1.1,
+              color: sparkPalette[Math.floor(Math.random() * sparkPalette.length)],
+              rot: Math.random() * Math.PI,
+              rotVel: (Math.random() - 0.5) * 2.2,
+              diamond,
             })
           }
         }
@@ -317,14 +269,20 @@ export function EntrySplash() {
     }
 
     const onPointerLeave = () => {
-      pointerActive = false
+      mouseEngaged = false
+      originX = null
+      originY = null
     }
 
     window.addEventListener('pointermove', onPointerMove, { passive: true })
     document.addEventListener('pointerleave', onPointerLeave)
 
-    // Natural asymmetric blink curve: snappy close (68ms) -> short hold (30ms) -> smooth ease-out open (128ms)
-    let nextBlinkAt = performance.now() + 2100
+    // Schedule first shooting star ~1.05s after entrance, then natural intervals every 2.6-5.2s
+    const startNow = performance.now()
+    let nextMeteorAt = startNow + 1050
+
+    // Natural asymmetric blink curve
+    let nextBlinkAt = startNow + 2300
     let blinkStartAt = -1
     let doubleBlinkPending = false
     const BLINK_CLOSE_MS = 68
@@ -332,7 +290,7 @@ export function EntrySplash() {
     const BLINK_OPEN_MS = 128
     const BLINK_TOTAL_MS = BLINK_CLOSE_MS + BLINK_HOLD_MS + BLINK_OPEN_MS
 
-    let lastTime = performance.now()
+    let lastTime = startNow
     let rafId = 0
 
     const applyBlink = (
@@ -366,79 +324,48 @@ export function EntrySplash() {
 
       if (!lastScrollActive) return
 
-      // --- 1. Glittery interactive starfield ---
-      ctx.clearRect(0, 0, width, height)
-
-      const normPX = (pointerX / Math.max(1, width) - 0.5) * 2
-      const normPY = (pointerY / Math.max(1, height) - 0.5) * 2
+      // --- 1. Rock-steady realistic night sky + Milky Way + shooting stars ---
+      ctx.drawImage(skyBackdrop, 0, 0, width, height)
       const t = now * 0.001
 
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i]
-        if (!reducedMotion) {
-          s.oy -= s.depth * 3.5 * dt
-          if (s.oy < -12) {
-            s.oy = height + 12
-            s.ox = Math.random() * width
-            s.x = s.ox
-            s.y = s.oy
-          }
-
-          const targetX = s.ox - normPX * s.depth * 22
-          const targetY = s.oy - normPY * s.depth * 14
-
-          const dx = s.x - pointerX
-          const dy = s.y - pointerY
-          const distSq = dx * dx + dy * dy
-          const influence = 165
-          let flare = 0
-
-          if (pointerActive && distSq < influence * influence && distSq > 1) {
-            const dist = Math.sqrt(distSq)
-            const force = (1 - dist / influence) * (1.8 + s.depth * 2.1)
-            s.vx += (dx / dist) * force * dt * 16
-            s.vy += (dy / dist) * force * dt * 16
-            flare = 1 - dist / influence
-          }
-
-          s.vx += (targetX - s.x) * 4.5 * dt
-          s.vy += (targetY - s.y) * 4.5 * dt
-          s.vx *= 0.88
-          s.vy *= 0.88
-          s.x += s.vx
-          s.y += s.vy
-
-          const tw = 0.55 + 0.45 * Math.sin(t * s.twinkleSpeed + s.twinklePhase)
-          const alpha = clamp(s.alpha * tw + flare * 0.65, 0.08, 1)
-
-          if (s.sparkle || flare > 0.35) {
-            const r = s.size * (0.85 + tw * 0.35) + flare * 5.2
-            drawFourPointStar(
-              ctx,
-              s.x,
-              s.y,
-              r,
-              alpha,
-              s.color,
-              t * 0.25 * (s.depth > 0.6 ? 1 : -1) + s.twinklePhase,
-            )
-          } else {
-            ctx.globalAlpha = alpha
-            ctx.fillStyle = s.color
-            ctx.beginPath()
-            ctx.arc(s.x, s.y, s.size + flare * 1.4, 0, Math.PI * 2)
-            ctx.fill()
-          }
-        } else {
-          ctx.globalAlpha = s.alpha * 0.75
-          ctx.fillStyle = s.color
-          ctx.beginPath()
-          ctx.arc(s.ox, s.oy, s.sparkle ? s.size * 0.4 : s.size, 0, Math.PI * 2)
-          ctx.fill()
+        if (reducedMotion) {
+          drawRealisticStar(ctx, s, s.baseAlpha * 0.85, 0, 0)
+          continue
         }
+
+        const tw = 0.55 + 0.45 * Math.sin(t * s.twinkleSpeed + s.twinklePhase)
+        let flareBoost = 0
+        if (mouseEngaged) {
+          const dSq = (s.x - pointerX) ** 2 + (s.y - pointerY) ** 2
+          if (dSq < 12100) {
+            flareBoost = 1 - Math.sqrt(dSq) / 110
+          }
+        }
+        const alpha = clamp(s.baseAlpha * (1 - s.twinkleAmp + s.twinkleAmp * tw) + flareBoost * 0.55, 0.1, 1)
+        drawRealisticStar(ctx, s, alpha, flareBoost, t)
       }
 
-      if (!reducedMotion && sparks.length > 0) {
+      // Shooting stars / meteors
+      if (!reducedMotion) {
+        if (now >= nextMeteorAt) {
+          meteors.push(spawnShootingStar(width, height))
+          nextMeteorAt = now + 2400 + Math.random() * 2400
+        }
+        for (let i = meteors.length - 1; i >= 0; i--) {
+          const m = meteors[i]
+          m.life += dt
+          if (m.life >= m.maxLife) {
+            meteors.splice(i, 1)
+            continue
+          }
+          m.x += m.vx * dt
+          m.y += m.vy * dt
+          drawShootingStar(ctx, m)
+        }
+
+        // Shimmering cursor diamond & stardust trail
         for (let i = sparks.length - 1; i >= 0; i--) {
           const sp = sparks[i]
           sp.life += dt
@@ -446,22 +373,34 @@ export function EntrySplash() {
             sparks.splice(i, 1)
             continue
           }
-          sp.x += sp.vx
-          sp.y += sp.vy
-          const progress = sp.life / sp.maxLife
-          const alpha = (1 - progress) * 0.9
-          drawFourPointStar(
-            ctx,
-            sp.x,
-            sp.y,
-            sp.size * (1 - progress * 0.45),
-            alpha,
-            sp.color,
-            progress * Math.PI * 0.5,
-          )
+          sp.x += sp.vx * dt
+          sp.y += sp.vy * dt
+          sp.vx *= 0.96
+          sp.vy *= 0.96
+          sp.rot += sp.rotVel * dt
+          const p = sp.life / sp.maxLife
+          const alpha = Math.pow(1 - p, 1.35) * 0.92
+          if (sp.diamond) {
+            drawOpticalSparkle(
+              ctx,
+              sp.x,
+              sp.y,
+              sp.size * (1 - p * 0.35),
+              alpha,
+              [224, 238, 255],
+              sp.color,
+              sp.rot,
+            )
+          } else {
+            ctx.globalAlpha = alpha
+            ctx.fillStyle = sp.color
+            ctx.beginPath()
+            ctx.arc(sp.x, sp.y, sp.size * (1 - p * 0.3), 0, Math.PI * 2)
+            ctx.fill()
+          }
         }
+        ctx.globalAlpha = 1
       }
-      ctx.globalAlpha = 1
 
       // --- 2. Natural blinking curve ---
       let blinkAmount = 0
@@ -492,16 +431,12 @@ export function EntrySplash() {
         }
       }
 
-      // --- 3. Smooth damped eye gaze tracking (with subtle iris tuck on blink) ---
+      // --- 3. Upward gaze at rest -> tracks pointer strictly after mouse movement starts ---
       let targetGazeX = REST_GAZE_X
       let targetGazeY = REST_GAZE_Y
-      let targetHeadTx = 0
-      let targetHeadTy = 0
-      let targetHeadRot = 0
 
-      if (pointerActive && faceSvgRef.current) {
+      if (mouseEngaged && faceSvgRef.current) {
         const rect = faceSvgRef.current.getBoundingClientRect()
-        // Eye midpoint in viewBox "0 0 710 512" is (363, 403)
         const eyesScreenX = rect.left + (363 / HEAD_W) * rect.width
         const eyesScreenY = rect.top + (403 / HEAD_H) * rect.height
         const dx = pointerX - eyesScreenX
@@ -510,34 +445,24 @@ export function EntrySplash() {
         const norm = Math.min(1, dist / Math.max(220, width * 0.34))
         const ang = Math.atan2(dy, dx)
 
-        targetGazeX = Math.cos(ang) * norm * 11.5
-        targetGazeY = Math.sin(ang) * norm * 8.5
-
-        targetHeadTx = normPX * 6.0
-        targetHeadTy = normPY * 2.5
-        targetHeadRot = normPX * 0.9
-      } else if (!reducedMotion) {
-        targetGazeX = Math.sin(t * 0.55) * 1.6
-        targetGazeY = REST_GAZE_Y + Math.cos(t * 0.7) * 0.7
-        targetHeadTy = Math.sin(t * 1.15) * 1.8
+        targetGazeX = Math.cos(ang) * norm * 12.0
+        targetGazeY = Math.sin(ang) * norm * 9.0
       }
 
       const damp = reducedMotion ? 1 : 1 - Math.exp(-dt * 11)
       gazeX += (targetGazeX - gazeX) * damp
       gazeY += (targetGazeY - gazeY) * damp
-      headTx += (targetHeadTx - headTx) * (1 - Math.exp(-dt * 5))
-      headTy += (targetHeadTy - headTy) * (1 - Math.exp(-dt * 5))
-      headRot += (targetHeadRot - headRot) * (1 - Math.exp(-dt * 5))
 
       const irisTuckY = blinkAmount * 3.0
       const eyeTransform = `translate(${gazeX.toFixed(2)}, ${(gazeY + irisTuckY).toFixed(2)})`
       leftIrisRef.current?.setAttribute('transform', eyeTransform)
       rightIrisRef.current?.setAttribute('transform', eyeTransform)
 
-      // Offset down slightly (+8) so gentle breathing motion never reveals a gap at the bottom screen edge
+      // Keep head completely steady (zero jarring cursor shift); gentle breathing + scroll dip only
+      const breatheY = reducedMotion ? 0 : Math.sin(t * 1.1) * 1.1
       headLayerRef.current?.setAttribute(
         'transform',
-        `translate(${headTx.toFixed(2)}, ${(headTy + 8 + scrollProgress * 24).toFixed(2)}) rotate(${headRot.toFixed(2)} 355 512)`,
+        `translate(0, ${(breatheY + 8 + scrollProgress * 22).toFixed(2)})`,
       )
 
       applyBlink(
@@ -578,11 +503,16 @@ export function EntrySplash() {
       aria-hidden={dismissed}
     >
       <canvas ref={canvasRef} className="entry-splash__stars" aria-hidden="true" />
+      <div className="entry-splash__flash" aria-hidden="true" />
 
       <div className="entry-splash__content">
         <div className="entry-splash__copy">
           <span className="entry-splash__eyebrow">
-            {PROFILE.coords} · <span lang="ja">{PROFILE.jpName}</span>
+            <span>{PROFILE.coords}</span>
+            <span className="entry-splash__eyebrow-sep" aria-hidden="true">·</span>
+            <span lang="hi">{PROFILE.hiName}</span>
+            <span className="entry-splash__eyebrow-sep" aria-hidden="true">·</span>
+            <span lang="ja">{PROFILE.jpName}</span>
           </span>
           <h2 className="entry-splash__title">{PROFILE.name}</h2>
           <p className="entry-splash__subtitle">Full-Stack &amp; AI Engineer</p>
@@ -645,7 +575,6 @@ export function EntrySplash() {
             <ellipse cx="355" cy="315" rx="340" ry="265" fill="url(#entry-head-halo)" />
 
             <g ref={headLayerRef} transform="translate(0, 8)">
-              {/* Left eye socket behind painted cutout */}
               <g clipPath={`url(#${LEFT_EYE.clipId})`}>
                 <rect
                   x={LEFT_EYE.cx - LEFT_EYE.rx - 6}
@@ -663,16 +592,8 @@ export function EntrySplash() {
                     height={LEFT_EYE.irisSize}
                   />
                 </g>
-                <path
-                  ref={leftUpperLidRef}
-                  fill={`url(#${LEFT_EYE.lidGradId})`}
-                  opacity="0"
-                />
-                <path
-                  ref={leftLowerLidRef}
-                  fill={`url(#${LEFT_EYE.lidGradId})`}
-                  opacity="0"
-                />
+                <path ref={leftUpperLidRef} fill={`url(#${LEFT_EYE.lidGradId})`} opacity="0" />
+                <path ref={leftLowerLidRef} fill={`url(#${LEFT_EYE.lidGradId})`} opacity="0" />
                 <path
                   ref={leftLashRef}
                   fill="none"
@@ -683,7 +604,6 @@ export function EntrySplash() {
                 />
               </g>
 
-              {/* Right eye socket behind painted cutout */}
               <g clipPath={`url(#${RIGHT_EYE.clipId})`}>
                 <rect
                   x={RIGHT_EYE.cx - RIGHT_EYE.rx - 6}
@@ -701,16 +621,8 @@ export function EntrySplash() {
                     height={RIGHT_EYE.irisSize}
                   />
                 </g>
-                <path
-                  ref={rightUpperLidRef}
-                  fill={`url(#${RIGHT_EYE.lidGradId})`}
-                  opacity="0"
-                />
-                <path
-                  ref={rightLowerLidRef}
-                  fill={`url(#${RIGHT_EYE.lidGradId})`}
-                  opacity="0"
-                />
+                <path ref={rightUpperLidRef} fill={`url(#${RIGHT_EYE.lidGradId})`} opacity="0" />
+                <path ref={rightLowerLidRef} fill={`url(#${RIGHT_EYE.lidGradId})`} opacity="0" />
                 <path
                   ref={rightLashRef}
                   fill="none"
@@ -721,7 +633,6 @@ export function EntrySplash() {
                 />
               </g>
 
-              {/* Real high-res painted Studio Ghibli head overlay with matte-black glasses */}
               <image
                 href="/rig/entry-head-real.webp"
                 x="0"

@@ -84,8 +84,8 @@ export default function App() {
               <span className="mono-tag">
                 {PROFILE.coords} · {PROFILE.location}
               </span>
-              <span className="mono-tag" lang="ja">
-                {PROFILE.jpName}
+              <span className="mono-tag">
+                <span lang="hi">{PROFILE.hiName}</span> · <span lang="ja">{PROFILE.jpName}</span>
               </span>
             </div>
 
